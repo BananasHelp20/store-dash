@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish Europa's measured storage usage to the Dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/willi-storage-reporter/storage-report.py /etc/willi-storage-reporter/config.json
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lxc /run/lock
+ProtectHome=yes
+PrivateTmp=yes

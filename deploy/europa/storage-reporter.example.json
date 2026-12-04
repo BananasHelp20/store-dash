@@ -1,0 +1,5 @@
+{
+  "endpoint": "http://127.0.0.1:8185/api/storage-report",
+  "container_id": 500,
+  "token": "REPLACE_WITH_PROVISIONED_DEVICE_TOKEN"
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Store Dash
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=willi-dashboard
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/willi-dashboard
+Environment=DASHBOARD_DB=/var/lib/willi-dashboard/inventory.sqlite3
+EnvironmentFile=-/etc/store-dash/dashboard.env
+ExecStart=/usr/bin/python3 /opt/willi-dashboard/server.py
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

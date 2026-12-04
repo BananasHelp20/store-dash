@@ -1,0 +1,10 @@
+[Unit]
+Description=Report Europa storage at boot and every 15 minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=15min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

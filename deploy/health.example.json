@@ -1,0 +1,7 @@
+{
+  "hosts": {
+    "dash.example.com": [500, "Dashboard"],
+    "example.com": [100, "Hub"]
+  },
+  "discovery_domains": ["example.com"]
+}

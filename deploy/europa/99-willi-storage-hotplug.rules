@@ -1,0 +1,2 @@
+# Signal systemd quickly and leave measurements to the reporter service.
+ACTION=="add|remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*|nvme*n*|mmcblk*", RUN+="/usr/bin/touch /run/willi-storage-hotplug.pending"

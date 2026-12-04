@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Service Health · Store Dash</title>
+    <link rel="icon" href="/favicon.ico?v=1" sizes="any">
+    <link rel="preload" href="/muscleon-background.webp?v=2" as="image">
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/navigation.js?v=2"></script>
+    <script defer src="/operations.js"></script>
+  </head>
+  <body data-page="health">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="brand" href="/" aria-label="Store Dash home">
+          <img class="brand-mark" src="/disk-icon.png?v=1" width="40" height="40" alt="">
+          <span>Store <strong>Dash</strong></span>
+        </a>
+        <nav class="navigation" aria-label="Dashboard">
+          <a href="/">Storage Monitor</a>
+          <a href="/backup">Backup</a>
+          <a href="/health" class="current" aria-current="page">Service Health<span class="nav-selection" aria-hidden="true"></span></a>
+          <a href="/todo">To-do</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell dashboard operations-page" id="main" tabindex="-1">
+      <section class="page-head operations-heading" aria-labelledby="page-title">
+        <div class="hero-copy"><h1 id="page-title">Service Health</h1><p>Ping and HTTPS reachability for the configured Willi Server hostnames.</p></div>
+        <button id="health-refresh" class="primary" type="button">Refresh</button>
+      </section>
+      <dl class="overview operations-overview" aria-busy="true">
+        <div><dt>Hostnames</dt><dd id="host-count" class="checking">Checking</dd></div>
+        <div><dt>Ping replies</dt><dd id="ping-count" class="checking">Checking</dd></div>
+        <div><dt>HTTPS reachable</dt><dd id="https-count" class="checking">Checking</dd></div>
+      </dl>
+      <div class="inventory">
+        <p class="feedback checking" id="operations-feedback" role="status">Checking services</p>
+        <section class="panel operations-panel" aria-labelledby="host-heading">
+          <header class="panel-head"><h2 id="host-heading">Reachability</h2></header>
+          <div class="operations-content">
+            <p>A ping can reach a Cloudflare edge while the service itself is down. HTTPS checks show whether the site responds or requires sign-in.</p>
+            <ul class="service-list" id="service-list"></ul>
+          </div>
+        </section>
+      </div>
+    </main>
+    <template id="service-entry">
+      <li>
+        <details class="service-details">
+          <summary><strong data-field="hostname"></strong><span data-field="state" class="service-state"></span></summary>
+          <div class="service-content-shell"><div class="service-content">
+            <dl class="service-facts">
+              <div><dt>Container</dt><dd data-field="container"></dd></div>
+              <div><dt>Ping</dt><dd data-field="ping"></dd></div>
+              <div><dt>Ping latency</dt><dd data-field="pingLatency"></dd></div>
+              <div><dt>HTTPS</dt><dd data-field="https"></dd></div>
+              <div><dt>HTTP status</dt><dd data-field="httpStatus"></dd></div>
+              <div><dt>HTTPS latency</dt><dd data-field="httpsLatency"></dd></div>
+            </dl>
+            <a class="service-link">Open service</a>
+          </div></div>
+        </details>
+      </li>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "endpoint": "https://dash.example.com/api/storage-report",
+  "token": "REPLACE_WITH_PROVISIONED_DEVICE_TOKEN",
+  "aliases": {}
+}

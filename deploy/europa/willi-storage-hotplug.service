@@ -1,0 +1,8 @@
+[Unit]
+Description=Start a fresh Europa storage report after disk detection settles
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sleep 8
+ExecStart=/usr/bin/systemctl restart willi-storage-report.service
+TimeoutStartSec=115

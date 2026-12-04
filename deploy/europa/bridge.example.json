@@ -1,0 +1,10 @@
+{
+  "backup_destination": "/mnt/europa-hdd-backups",
+  "storage_id": "europa-hdd-backups",
+  "filesystem_uuid": "REPLACE_WITH_BACKUP_FILESYSTEM_UUID",
+  "excluded_guests": [600],
+  "dashboard_container": 500,
+  "initial_hosts": ["example.com"],
+  "discovery_domain": "example.com",
+  "tunnel_containers": [100, 500]
+}

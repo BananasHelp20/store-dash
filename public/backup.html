@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Backup · Store Dash</title>
+    <link rel="icon" href="/favicon.ico?v=1" sizes="any">
+    <link rel="preload" href="/muscleon-background.webp?v=2" as="image">
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/navigation.js?v=2"></script>
+    <script defer src="/operations.js"></script>
+  </head>
+  <body data-page="backup">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="brand" href="/" aria-label="Store Dash home">
+          <img class="brand-mark" src="/disk-icon.png?v=1" width="40" height="40" alt="">
+          <span>Store <strong>Dash</strong></span>
+        </a>
+        <nav class="navigation" aria-label="Dashboard">
+          <a href="/">Storage Monitor</a>
+          <a href="/backup" class="current" aria-current="page">Backup<span class="nav-selection" aria-hidden="true"></span></a>
+          <a href="/health">Service Health</a>
+          <a href="/todo">To-do</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell dashboard operations-page" id="main" tabindex="-1">
+      <section class="page-head operations-heading" aria-labelledby="page-title">
+        <div class="hero-copy"><h1 id="page-title">Backup</h1><p>Proxmox guest backups to Europa’s external HDD.</p></div>
+        <button id="backup-start" class="primary" type="button">Run backup update</button>
+      </section>
+      <dl class="overview operations-overview" aria-busy="true">
+        <div><dt>Backup HDD</dt><dd id="destination" class="checking">Checking</dd></div>
+        <div><dt>Sync state</dt><dd id="sync-state" class="checking">Checking</dd></div>
+        <div><dt>Off-site sync</dt><dd id="offsite" class="checking">Checking</dd></div>
+      </dl>
+      <div class="inventory">
+        <p class="feedback" id="operations-feedback" role="status"></p>
+        <div class="backup-progress" id="backup-progress" hidden>
+          <label for="backup-progress-bar">Backup progress</label>
+          <span id="backup-progress-count"></span>
+          <progress id="backup-progress-bar" max="1" aria-describedby="backup-progress-count"></progress>
+        </div>
+        <section class="panel operations-panel" aria-labelledby="guest-heading">
+          <header class="panel-head"><h2 id="guest-heading">Guest backups</h2></header>
+          <div class="operations-content">
+            <p>Times are shown in Europa’s timezone. Nextcloud’s external data and Jellyfin’s media are outside these guest backups.</p>
+            <ul class="operations-list" id="guest-list"></ul>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="backup-confirm" aria-labelledby="backup-confirm-title">
+      <form method="dialog">
+        <h2 id="backup-confirm-title">Run a backup update?</h2>
+        <p>Europa will create new guest archives on its external backup HDD.</p>
+        <div class="actions">
+          <button value="cancel" autofocus>Cancel</button>
+          <button class="primary" value="run">Run update</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

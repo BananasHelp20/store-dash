@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" id="top">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Storage Monitor · Store Dash</title>
+    <link rel="icon" href="/favicon.ico?v=1" sizes="any">
+    <link rel="preload" href="/muscleon-background.webp?v=2" as="image">
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/navigation.js?v=2"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="brand" href="#top" aria-label="Store Dash home">
+          <img class="brand-mark" src="/disk-icon.png?v=1" width="40" height="40" alt="">
+          <span>Store <strong>Dash</strong></span>
+        </a>
+        <nav class="navigation" aria-label="Dashboard">
+          <a class="current" href="#top" aria-current="page">Storage Monitor<span class="nav-selection" aria-hidden="true"></span></a>
+          <a href="/backup">Backup</a>
+          <a href="/health">Service Health</a>
+          <a href="/todo">To-do</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell dashboard" id="main" tabindex="-1">
+      <section class="page-head" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <h1 id="page-title">Storage Monitor</h1>
+          <p>Devices and their installed hardware.</p>
+          <div class="actions">
+            <button id="add-device" class="primary" type="button" disabled><span aria-hidden="true">+</span> Add device</button>
+          </div>
+        </div>
+        <figure class="storage-summary" aria-labelledby="storage-title">
+          <figcaption id="storage-title">Total storage</figcaption>
+          <strong id="storage-total">—</strong>
+          <div class="storage-overview-bar" id="storage-overview-bar" aria-hidden="true">
+            <span class="storage-segment storage-used" id="storage-segment-used"></span>
+            <span class="storage-segment storage-unused" id="storage-segment-unused"></span>
+            <span class="storage-segment storage-undetected" id="storage-segment-undetected"></span>
+          </div>
+          <dl class="storage-key">
+            <div class="key-used"><dt>Used</dt><dd id="storage-used">—</dd></div>
+            <div class="key-unused"><dt>Unused</dt><dd id="storage-unused">—</dd></div>
+            <div class="key-undetected"><dt>Undetected</dt><dd id="storage-undetected">—</dd></div>
+          </dl>
+        </figure>
+      </section>
+      <dl class="overview" aria-label="Inventory totals">
+        <div><dt>Devices</dt><dd id="device-count">—</dd></div>
+        <div><dt>Hard drives</dt><dd id="hdd-count">—</dd></div>
+        <div><dt>Solid-state drives</dt><dd id="ssd-count">—</dd></div>
+      </dl>
+      <section class="inventory" id="inventory" aria-labelledby="inventory-title">
+        <div class="section-head">
+          <h2 id="inventory-title">Device inventory</h2>
+          <p class="feedback" id="feedback" role="status"></p>
+        </div>
+        <div class="workspace">
+          <section class="panel" aria-labelledby="devices-title" aria-describedby="tree-shortcuts">
+            <header class="panel-head"><h3 id="devices-title" tabindex="-1">Device tree</h3></header>
+            <p class="visually-hidden" id="tree-shortcuts">Tab between devices. Left moves to the disclosure arrow. On an arrow, Up and Down move between arrows, Left closes the dropdown, Enter toggles it, and Right returns to the device. On a device, Down opens its drives. Up and Down then browse the drives and return to the device at either end. Enter shows details.</p>
+            <div class="tree" id="tree"><p class="empty">Loading inventory…</p></div>
+          </section>
+          <section class="panel tray" aria-labelledby="details-title">
+            <header class="panel-head details-head">
+              <h3 id="details-title" tabindex="-1">Details</h3>
+              <a class="device-tree-return" href="#devices-title">Back to device tree</a>
+            </header>
+            <div class="tray-content" id="tray"><p class="empty">Select a device or part to see its details.</p></div>
+          </section>
+        </div>
+      </section>
+    </main>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <form id="edit-form" autocomplete="off">
+        <h2 id="editor-title"></h2>
+        <label>Name <input name="name" maxlength="160" required autofocus></label>
+        <label>Model <input name="model" maxlength="160" required></label>
+        <fieldset id="part-fields" hidden disabled>
+          <legend class="visually-hidden">Drive information</legend>
+          <div class="field">
+            <label for="part-type">Type</label>
+            <select id="part-type" name="type"><option>HDD</option><option>SSD</option></select>
+          </div>
+          <label>Serial number <input name="serial" maxlength="160" spellcheck="false" required></label>
+          <div class="fields">
+            <label>Capacity <input name="capacity" type="number" inputmode="decimal" min="0.000001" step="any" required></label>
+            <div class="field">
+              <label for="capacity-unit">Unit</label>
+              <select id="capacity-unit" name="unit"><option>GB</option><option>TB</option></select>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset id="drive-fields" hidden disabled>
+          <legend class="visually-hidden">Drive details</legend>
+          <div class="drive-fields">
+            <label>Manufacturer <input name="manufacturer" maxlength="160"></label>
+            <label>Interface <input name="interface" maxlength="160"></label>
+          </div>
+          <label>Operating system <input name="operating_system" list="drive-os-options" maxlength="160"></label>
+          <datalist id="drive-os-options">
+            <option value="Windows"></option>
+            <option value="macOS"></option>
+            <option value="Proxmox"></option>
+            <option value="Linux"></option>
+          </datalist>
+          <label>Usage <input name="usage" maxlength="160"></label>
+          <label>Health
+            <select name="health"><option value="">Not recorded</option><option value="good">Good</option><option value="caution">Caution</option><option value="bad">Bad</option></select>
+          </label>
+        </fieldset>
+        <p id="editor-error" class="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" data-close>Cancel</button>
+          <button class="primary" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="move" aria-labelledby="move-title">
+      <form id="move-form">
+        <h2 id="move-title">Move drive</h2>
+        <p id="move-name"></p>
+        <div class="field"><label for="move-destination">Destination</label><select id="move-destination" name="destination" required autofocus></select></div>
+        <div class="field"><label for="move-position">Position</label><select id="move-position" name="position"></select></div>
+        <p id="move-error" class="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" data-close>Cancel</button>
+          <button class="primary" type="submit">Move drive</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <form id="confirm-form">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-copy"></p>
+        <p id="confirm-error" class="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" data-close autofocus>Cancel</button>
+          <button class="danger" type="submit">Delete</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+[Unit]
+Description=Store Dash backup to Europa's external HDD
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/europa-dashboard-backup run
+TimeoutStartSec=infinity
+Nice=10

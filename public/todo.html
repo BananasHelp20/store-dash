@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>To-do · Store Dash</title>
+    <link rel="icon" href="/favicon.ico?v=1" sizes="any">
+    <link rel="preload" href="/muscleon-background.webp?v=2" as="image">
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/navigation.js?v=2"></script>
+    <script defer src="/todo.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="brand" href="/" aria-label="Store Dash home">
+          <img class="brand-mark" src="/disk-icon.png?v=1" width="40" height="40" alt="">
+          <span>Store <strong>Dash</strong></span>
+        </a>
+        <nav class="navigation" aria-label="Dashboard">
+          <a href="/">Storage Monitor</a>
+          <a href="/backup">Backup</a>
+          <a href="/health">Service Health</a>
+          <a class="current" href="/todo" aria-current="page">To-do<span class="nav-selection" aria-hidden="true"></span></a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell dashboard todo-page" id="main" tabindex="-1">
+      <section class="page-head todo-head" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <h1 id="page-title">To-do</h1>
+          <div class="actions">
+            <button id="add-task" class="primary" type="button" disabled><span aria-hidden="true">+</span> Add task</button>
+          </div>
+        </div>
+        <div class="storage-summary task-summary" id="task-summary" hidden>
+          <label for="task-progress">Overall progress</label>
+          <strong id="task-count"></strong>
+          <progress id="task-progress" value="0" max="1"></progress>
+        </div>
+      </section>
+      <section class="inventory todo-workspace" aria-labelledby="checklist-title">
+        <div class="todo-toolbar">
+          <h2 id="checklist-title" tabindex="-1">Checklist</h2>
+          <label class="todo-search"><span class="visually-hidden">Search tasks and subtasks</span><input id="task-search" type="search" placeholder="Search tasks…" autocomplete="off" disabled></label>
+        </div>
+        <div class="task-filters" role="group" aria-label="Filter tasks" hidden>
+          <button type="button" data-filter="all" aria-pressed="true">All <span aria-hidden="true"></span></button>
+          <button type="button" data-filter="open" aria-pressed="false">Open <span aria-hidden="true"></span></button>
+          <button type="button" data-filter="completed" aria-pressed="false">Completed <span aria-hidden="true"></span></button>
+        </div>
+        <p class="feedback" id="task-feedback" role="status">Loading tasks…</p>
+        <button id="task-retry" type="button" hidden>Retry</button>
+        <p class="task-empty" id="task-empty" hidden></p>
+        <ol class="task-list" id="tasks" aria-label="Checklist results"></ol>
+      </section>
+    </main>
+    <template id="task-template">
+      <li class="panel task">
+        <div class="task-row">
+          <label class="task-check"><input type="checkbox"><span class="visually-hidden"></span></label>
+          <div class="task-copy">
+            <p class="task-title"></p>
+            <p class="task-description" hidden></p>
+            <button type="button" class="task-expand" hidden></button>
+          </div>
+          <div class="actions task-actions">
+            <button type="button" class="task-edit">Edit</button>
+          </div>
+        </div>
+        <ul class="subtasks" hidden></ul>
+      </li>
+    </template>
+    <dialog id="task-editor" aria-labelledby="task-editor-title">
+      <form id="task-editor-form" autocomplete="off">
+        <h2 id="task-editor-title"></h2>
+        <p id="task-editor-context" hidden></p>
+        <label>Task <input name="title" maxlength="160" required autofocus></label>
+        <label>Description <textarea name="description" rows="4" maxlength="1200"></textarea></label>
+        <p id="task-editor-draft" class="feedback task-draft-status" role="status" hidden></p>
+        <p id="task-editor-error" class="form-error" role="alert"></p>
+        <div class="actions task-editor-actions">
+          <button type="button" class="danger" id="task-editor-delete" hidden>Delete</button>
+          <button type="button" id="task-editor-cancel">Cancel</button>
+          <button type="submit" class="primary" id="task-editor-save">Save task</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="task-confirm" aria-labelledby="task-confirm-title">
+      <form id="task-confirm-form">
+        <h2 id="task-confirm-title">Delete task?</h2>
+        <p id="task-confirm-copy"></p>
+        <p class="form-error" id="task-confirm-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="task-cancel" autofocus>Cancel</button>
+          <button type="submit" class="danger" id="task-confirm-submit">Delete task</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
