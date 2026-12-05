@@ -28,6 +28,9 @@ def metadata_usage(node):
     if fs == "ntfs":
         command = ("ntfsinfo", "-m", node["path"])
         names = ("Cluster Size", "Volume Size in Clusters", "Free Clusters")
+    elif fs == "exfat":
+        command = ("dump.exfat", node["path"])
+        names = ("Cluster size", "Total Clusters", "Free Clusters")
     elif fs in ("ext2", "ext3", "ext4"):
         command = ("dumpe2fs", "-h", node["path"])
         names = ("Block size", "Block count", "Free blocks")

@@ -56,7 +56,7 @@ The production layout uses a Debian container for Store Dash and Nginx, a Proxmo
 ## 4. Install Europa's storage reporter
 
 1. Add Europa as a device in Storage Monitor. Find its ID in `/api/inventory`. On the Dashboard container, run `python3 deploy/provision-reporter.py /var/lib/willi-dashboard/inventory.sqlite3 DEVICE_ID --discover-drives`. Copy the printed token directly into the protected reporter config. Only the Proxmox reporter needs discovery privileges.
-2. On the host, install `python3 lvm2 smartmontools ntfs-3g e2fsprogs`. Proxmox supplies `lxc-info`, `lsblk`, and `nsenter`.
+2. On the host, install `python3 lvm2 smartmontools ntfs-3g e2fsprogs exfatprogs`. Proxmox supplies `lxc-info`, `lsblk`, and `nsenter`. The reporter reads allocation counters on unmounted ext, NTFS, and exFAT partitions using their filesystem tools.
 3. Install the script, timer, and hotplug files from the repository.
 
    ```sh
