@@ -189,9 +189,10 @@ document.addEventListener('pointermove', (event) => {
     if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
     const preview = drag.node.cloneNode(true);
     preview.removeAttribute('id');
+    for (const element of preview.querySelectorAll('[id]')) element.removeAttribute('id');
     preview.classList.remove('drive-arrived');
     preview.classList.add('drive-drag-preview');
-    preview.setAttribute('aria-hidden', 'true');
+    preview.inert = true;
     preview.style.width = drag.width + 'px';
     preview.style.height = drag.height + 'px';
     drag.preview = preview;
