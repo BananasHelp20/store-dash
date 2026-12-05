@@ -147,8 +147,7 @@ button:disabled, button:disabled:hover, button[aria-disabled="true"] { cursor: d
 .operations-list span { color: var(--muted); overflow-wrap: anywhere; }
 .operations-list .backup-error,
 .feedback.error,
-.form-error,
-.drive-health.bad {
+.form-error {
   color: var(--error);
   background: var(--error-surface);
 }
@@ -445,6 +444,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .drive-health { display: inline-block; padding: .08rem .5rem; border: 1px solid currentColor; border-radius: .45rem; font-size: .875rem; font-weight: 650; }
 .drive-health.good { color: var(--health-good); }
 .drive-health.caution { color: var(--health-caution); }
+.drive-health.bad { color: #ff7878; border-color: var(--error); }
 .details-actions { display: grid; gap: .75rem; border-top: 1px solid var(--glass-divider); padding-top: .85rem; }
 .details-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .5rem; }
 .details-action-grid button { padding-inline: .55rem; }
