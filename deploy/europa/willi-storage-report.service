@@ -1,5 +1,5 @@
 [Unit]
-Description=Publish Europa's measured storage usage to the Dashboard
+Description=Report device storage and hardware to Store Dash
 Wants=network-online.target
 After=network-online.target
 
@@ -9,6 +9,6 @@ ExecStart=/usr/bin/python3 /usr/local/lib/willi-storage-reporter/storage-report.
 TimeoutStartSec=90
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/run/lxc /run/lock
+ReadWritePaths=-/run/lxc /run/lock
 ProtectHome=yes
 PrivateTmp=yes

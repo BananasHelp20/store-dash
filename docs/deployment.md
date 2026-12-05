@@ -71,6 +71,13 @@ The production layout uses a Debian container for Store Dash and Nginx, a Proxmo
 4. Edit the reporter config with the token and Dashboard container ID. The loopback URL is reached inside the container's network namespace. The token must correspond to Europa's Dashboard device.
 5. Run `systemctl daemon-reload`, `udevadm control --reload-rules`, and `systemctl enable --now willi-storage-report.timer willi-storage-hotplug.path`. Run `systemctl start willi-storage-report.service` for the first scan. Inspect `journalctl -u willi-storage-report.service -n 25`. Scans run at boot, every 15 minutes, on device changes, and after the Dashboard backup service exits.
 
+### Register a Raspberry Pi
+
+1. Add the Pi as its own device in Storage Monitor. Provision its token with `python3 deploy/provision-reporter.py /var/lib/willi-dashboard/inventory.sqlite3 DEVICE_ID --discover-local`. This lets the Pi discover its own attached storage and register it under its device.
+2. On the Pi, use the same reporter script, service and timer as Europa. Install Python 3 and util-linux. Optional tools such as `smartmontools`, `ntfs-3g`, `exfatprogs`, `dmidecode`, and `pciutils` extend reporting where the Pi supports them. Skip the Proxmox and hotplug steps.
+3. Use `deploy/europa/raspberry-pi.example.json` for the protected reporter configuration. Enter the Dashboard's HTTPS URL and the Pi's device token. Set `storage_os` to the label you want for its SD cards. This configuration connects directly over HTTPS.
+4. Enable `willi-storage-report.timer` and start `willi-storage-report.service` for the first scan. Check the service journal and the Pi's Storage Monitor entry. The reporter records SD card capacity and filesystem use, available onboard memory, CPU, integrated graphics on supported Pi models, and any displays reported by Linux DRM.
+
 ## 5. Verify the installation
 
 Open Storage Monitor and confirm the drive readings. Open Backup and check the target and guest list before starting a real backup. Confirm that Service Health has the expected hosts and that To-do changes persist after a reload. Install each Windows reporter with a separate token and follow the [Windows verification steps](windows-reporter.md).

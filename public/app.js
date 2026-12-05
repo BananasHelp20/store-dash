@@ -342,19 +342,18 @@ function updateReadings({ devices: scanned }) {
       }
     }
   }
-  const trayDevice = devices.find((device) => device.is_tray);
-  const scannedTray = scanned.find((device) => device.is_tray);
   if (!editor.open && !confirmDialog.open && !moveDialog.open && !dragged && !moving) {
-    const reported = new Map(scanned.map((device) => [device.id, device.components ?? []]));
+    const reported = new Map(scanned.map((device) => [device.id, device]));
     const componentsChanged = devices.some((device) =>
-      reported.has(device.id) && JSON.stringify(device.components ?? []) !== JSON.stringify(reported.get(device.id)));
+      reported.has(device.id) && JSON.stringify(device.components ?? []) !== JSON.stringify(reported.get(device.id).components ?? []));
     const known = new Set(devices.flatMap((device) => device.parts.map((part) => part.id)));
-    const newDrives = scannedTray?.parts.filter((part) => part.detected_once && !known.has(part.id)) ?? [];
-    if (componentsChanged || (trayDevice && newDrives.length)) {
+    const additions = devices.flatMap((device) => (reported.get(device.id)?.parts ?? [])
+      .filter((part) => part.detected_once && !known.has(part.id)).map((part) => [device, part]));
+    if (componentsChanged || additions.length) {
       const focused = document.activeElement?.id;
-      if (trayDevice) trayDevice.parts.push(...newDrives);
+      for (const [device, part] of additions) device.parts.push(part);
       for (const device of devices) {
-        if (reported.has(device.id)) device.components = reported.get(device.id);
+        if (reported.has(device.id)) device.components = reported.get(device.id).components ?? [];
       }
       if (selection?.kind) {
         const owner = devices.find((device) => partsOf(device, selection.kind).some((item) => item.id === selection.part));
@@ -622,7 +621,8 @@ function renderTray() {
   if (device.is_tray && !part) {
     tray.replaceChildren(element('h4', item.name), info, controls);
   } else {
-    tray.replaceChildren(element('p', componentSections[component] || part?.type || 'Device', 'tray-kind'), element('h4', item.name), info, controls);
+    const type = part?.interface === 'SD' ? 'SD card' : componentSections[component] || part?.type || 'Device';
+    tray.replaceChildren(element('p', type, 'tray-kind'), element('h4', item.name), info, controls);
   }
   if (lastDevice) tray.append(element('p', 'Keep at least one device in the Storage Monitor.', 'last-device'));
 }

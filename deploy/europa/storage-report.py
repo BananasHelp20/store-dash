@@ -75,10 +75,23 @@ def useful_serial(value):
     return serial
 
 
+def sd_card_attribute(disk, attribute):
+    name = Path(disk["path"]).name
+    if not re.fullmatch(r"mmcblk\d+", name):
+        return ""
+    try:
+        return (Path("/sys/class/block") / name / "device" / attribute).read_text().strip()
+    except OSError:
+        return ""
+
+
 def disk_identity(disk, known):
     raw = useful_serial(disk.get("serial"))
     if raw in known:
         return raw, {}
+    cid = useful_serial(sd_card_attribute(disk, "cid"))
+    if re.fullmatch(r"[0-9A-F]{32}", cid):
+        return "SD " + cid, {}
     info = smart_details(disk)
     candidates = [useful_serial(info.get("serial_number")), raw]
     if useful_serial(disk.get("wwn")) and not re.fullmatch(r"0X0+", disk["wwn"].upper()):
@@ -108,7 +121,8 @@ def smart_health(info):
 
 
 def describe_new(disk, serial, smart, reading):
-    raw_model = smart.get("model_name") or disk.get("model") or "Unknown model"
+    is_sd = sd_card_attribute(disk, "type") == "SD"
+    raw_model = smart.get("model_name") or disk.get("model") or sd_card_attribute(disk, "name") or "Unknown model"
     model = " ".join("".join(c if c.isprintable() else " " for c in raw_model).split())[:160] or "Unknown model"
     raw_vendor = disk.get("vendor") or ""
     vendor = " ".join("".join(c if c.isprintable() else " " for c in raw_vendor).split())
@@ -125,13 +139,15 @@ def describe_new(disk, serial, smart, reading):
     interface = {"sata": "SATA", "ata": "ATA", "nvme": "NVM Express", "sas": "SAS", "usb": "USB", "mmc": "MMC"}.get(transport, transport.upper())
     if transport == "usb" and protocol == "ATA":
         interface = "USB (SATA)"
+    if is_sd:
+        interface = "SD"
     rotation = smart.get("rotation_rate")
     if rotation is not None:
         kind = "HDD" if rotation > 0 else "SSD"
     else:
         flash = transport == "usb" and (disk.get("rm") or re.search(r"SSD|FLASH|THUMB", model, re.I))
         kind = "HDD" if disk.get("rota") and not flash else "SSD"
-    name = model if model != "Unknown model" else ("USB storage" if transport == "usb" else "Detected drive")
+    name = "SD card" if is_sd else model if model != "Unknown model" else ("USB storage" if transport == "usb" else "Detected drive")
     return {"serial": serial, "type": kind, "capacity_bytes": number(disk["size"]),
             "name": name, "model": model, "manufacturer": manufacturer[:160],
             "interface": interface[:160], "health": smart_health(smart), "reading": reading}
@@ -183,7 +199,7 @@ request = json.load(sys.stdin)
 data = request["data"]
 body = json.dumps(data).encode() if data is not None else None
 req = urllib.request.Request(request["endpoint"], data=body, headers={
-    "X-Storage-Token": request["token"], "Content-Type": "application/json",
+    "X-Storage-Token": request["token"], "Content-Type": "application/json", "User-Agent": "StoreDash/1",
 })
 with urllib.request.urlopen(req, timeout=25) as response:
     sys.stdout.buffer.write(response.read())
@@ -278,6 +294,38 @@ def monitor_components():
     return monitors
 
 
+def pi_components():
+    model_path = Path("/proc/device-tree/model")
+    try:
+        model = model_path.read_bytes().strip(b"\0").decode()
+    except OSError:
+        return {}
+    if not model.startswith("Raspberry Pi "):
+        return {}
+    result = {}
+    try:
+        info = {entry["field"].rstrip(":"): entry["data"] for entry in query("lscpu", "--json")["lscpu"]}
+        cpu = info.get("Model name")
+        if cpu:
+            result["cpu"] = [component(cpu, "SoC", cpu, detail=f"{info.get('CPU(s)', '')} logical CPUs".strip())]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        pass
+    try:
+        total_kib = int(Path("/proc/meminfo").read_text().splitlines()[0].split()[1])
+        result["ram"] = [component("Onboard memory", "Onboard", detail=f"{total_kib / 1024**2:.2f} GiB available to Linux")]
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        soc = Path("/proc/device-tree/compatible").read_bytes()
+        gpu = "Broadcom VideoCore VI" if b"brcm,bcm2711" in soc else (
+            "Broadcom VideoCore VII" if b"brcm,bcm2712" in soc else "")
+        if gpu:
+            result["gpu"] = [component(gpu, "SoC", gpu, detail="Integrated graphics")]
+    except OSError:
+        pass
+    return result
+
+
 def scan_hardware():
     result = {}
     for scan in (dmi_components, lambda: {"gpu": graphics_components()},
@@ -286,6 +334,11 @@ def scan_hardware():
             result.update(scan())
         except (OSError, subprocess.SubprocessError, ValueError):
             print(f"Skipped a hardware scan: {scan.__name__} was unavailable.")
+    for kind, entries in pi_components().items():
+        if kind == "gpu":
+            result.setdefault(kind, []).extend(entries)
+        elif not result.get(kind):
+            result[kind] = entries
     return result
 
 
@@ -308,12 +361,12 @@ def main():
     expected = scope["drives"]
     fields = "PATH,TYPE,SERIAL,SIZE,FSTYPE,FSUSED,TRAN,ROTA,RM,MODEL,VENDOR,WWN,UUID,PARTUUID"
     disks = query("lsblk", "--json", "--bytes", "--tree", "-o", fields)["blockdevices"]
-    disks = [disk for disk in disks if disk["type"] == "disk"]
+    disks = [disk for disk in disks if disk["type"] == "disk" and not Path(disk["path"]).name.startswith("zram")]
     if not disks:
         raise RuntimeError("No physical disks could be enumerated.")
     flat = query("lsblk", "--json", "--bytes", "--list", "-o", fields)["blockdevices"]
     filesystems = {str(Path(item["path"]).resolve()): item for item in flat}
-    pvs, lvs = read_lvm()
+    pvs, lvs = read_lvm() if any(item["fstype"] == "LVM2_member" for item in flat) else ([], [])
     known = {drive["serial"].strip().upper() for drive in expected}
     by_serial = {}
     for disk in disks:
@@ -343,7 +396,10 @@ def main():
                 continue
             disk, smart = matches[0]
             if (number(disk["size"]) or 0) >= 1_000_000:
-                discovered.append(describe_new(disk, serial, smart, usage(disk, pvs, lvs, filesystems)))
+                record = describe_new(disk, serial, smart, usage(disk, pvs, lvs, filesystems))
+                if config.get("storage_os") and sd_card_attribute(disk, "type") == "SD":
+                    record["operating_system"] = config["storage_os"]
+                discovered.append(record)
     hardware = scan_hardware()
     result = send({"drives": readings, "discovered": discovered, "hardware": hardware})
     print(f"Accepted {result['accepted']} drive readings at {result['checked_at']}; discovered {result.get('discovered', 0)} new drives.")

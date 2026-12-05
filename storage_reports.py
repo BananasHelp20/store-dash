@@ -15,7 +15,8 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS storage_reporters (
             device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
             token_hash TEXT NOT NULL UNIQUE,
-            scan_other_devices INTEGER NOT NULL DEFAULT 0 CHECK (scan_other_devices IN (0, 1))
+            scan_other_devices INTEGER NOT NULL DEFAULT 0 CHECK (scan_other_devices IN (0, 1)),
+            discover_local INTEGER NOT NULL DEFAULT 0 CHECK (discover_local IN (0, 1))
         )
     """)
     db.execute("""
@@ -36,6 +37,8 @@ def initialize(db):
     reporter_columns = {row["name"] for row in db.execute("PRAGMA table_info(storage_reporters)")}
     if "scan_other_devices" not in reporter_columns:
         db.execute("ALTER TABLE storage_reporters ADD COLUMN scan_other_devices INTEGER NOT NULL DEFAULT 0")
+    if "discover_local" not in reporter_columns:
+        db.execute("ALTER TABLE storage_reporters ADD COLUMN discover_local INTEGER NOT NULL DEFAULT 0")
     columns = {row["name"] for row in db.execute("PRAGMA table_info(storage_readings)")}
     if "measured_at" not in columns:
         db.execute("ALTER TABLE storage_readings ADD COLUMN measured_at TEXT")
@@ -62,7 +65,7 @@ def report_scope(db, token):
         raise ReportError(401, "A device token is required.")
     digest = hashlib.sha256(token.encode()).hexdigest()
     reporter = db.execute(
-        "SELECT device_id, scan_other_devices FROM storage_reporters WHERE token_hash = ?", (digest,)
+        "SELECT device_id, scan_other_devices, discover_local FROM storage_reporters WHERE token_hash = ?", (digest,)
     ).fetchone()
     if reporter is None:
         raise ReportError(401, "Invalid device token.")
@@ -74,23 +77,23 @@ def report_scope(db, token):
         WHERE p.type IN ('SSD','HDD') AND (p.device_id = ? OR ?)
         ORDER BY p.id
     """, (source, reporter["scan_other_devices"]))
-    return source, bool(reporter["scan_other_devices"]), {row["id"]: row for row in drives}
+    return source, bool(reporter["scan_other_devices"]), {row["id"]: row for row in drives}, bool(reporter["discover_local"])
 
 
 def describe_drives(scope):
-    source, can_discover, expected = scope
+    source, scan_other, expected, discover_local = scope
     drives = []
     for row in expected.values():
         drive = {"id": row["id"], "serial": row["serial"]}
-        if can_discover:
+        if scan_other:
             drive["assigned"] = row["device_id"] == source
             drive["previously_here"] = row["reporter_device_id"] == source and row["status"] != "missing"
         drives.append(drive)
-    return {"drives": drives, "can_discover": can_discover}
+    return {"drives": drives, "can_discover": scan_other or discover_local}
 
 
 def save_report(db, scope, payload, add_drive=None):
-    source, can_discover, expected = scope
+    source, scan_other, expected, discover_local = scope
     expected = expected.copy()
     rows = payload.get("drives")
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
@@ -98,7 +101,7 @@ def save_report(db, scope, payload, add_drive=None):
     discoveries = payload.get("discovered", [])
     if not isinstance(discoveries, list) or not all(isinstance(info, dict) for info in discoveries):
         raise ReportError(422, "Invalid discovered drive records.")
-    if discoveries and (not can_discover or add_drive is None):
+    if discoveries and (not (scan_other or discover_local) or add_drive is None):
         raise ReportError(403, "This device cannot add discovered drives.")
     required = {row["id"] for row in expected.values() if row["device_id"] == source}
     added = 0
@@ -107,7 +110,7 @@ def save_report(db, scope, payload, add_drive=None):
         reading = info.get("reading")
         if not isinstance(reading, dict) or reading.get("status") not in ("ok", "partial", "unreadable"):
             raise ReportError(422, "A new drive requires a detection result.")
-        new = add_drive(db, info)
+        new = add_drive(db, info, source if discover_local and not scan_other else None)
         if new is None:
             continue
         part_id, device_id, serial = new

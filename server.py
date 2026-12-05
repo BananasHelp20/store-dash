@@ -258,7 +258,7 @@ def change_part(db, method, device_id, part_id, fields):
     return part_id
 
 
-def create_discovered_drive(db, info):
+def create_discovered_drive(db, info, device_id=None):
     serial = required_text(info, "serial", "Serial number")
     if db.execute("SELECT 1 FROM parts WHERE trim(serial) = ? COLLATE NOCASE", (serial,)).fetchone():
         return None
@@ -278,10 +278,13 @@ def create_discovered_drive(db, info):
         "interface": info.get("interface", ""),
         "health": info.get("health", ""),
     }
-    tray, = db.execute("SELECT id FROM devices WHERE is_tray=1").fetchall()
-    part_id = change_part(db, "POST", tray["id"], None, fields)
+    if device_id is None:
+        device_id = db.execute("SELECT id FROM devices WHERE is_tray=1").fetchone()["id"]
+    else:
+        fields["operating_system"] = info.get("operating_system", "")
+    part_id = change_part(db, "POST", device_id, None, fields)
     db.execute("UPDATE parts SET detected_once=1 WHERE id=?", (part_id,))
-    return part_id, tray["id"], serial
+    return part_id, device_id, serial
 
 
 def move_part(db, part_id, fields, monitor=False):

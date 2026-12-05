@@ -10,7 +10,9 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("database", type=Path)
 parser.add_argument("device_id", type=int)
-parser.add_argument("--discover-drives", action="store_true", help="Grant Europa's cross-device scan scope")
+scope = parser.add_mutually_exclusive_group()
+scope.add_argument("--discover-drives", action="store_true", help="Grant Europa's cross-device scan scope")
+scope.add_argument("--discover-local", action="store_true", help="Discover drives only for this reporting device")
 parser.add_argument("--replace", action="store_true", help="Revoke an existing token and issue a new one")
 args = parser.parse_args()
 
@@ -26,7 +28,7 @@ with sqlite3.connect(args.database.resolve().as_uri() + "?mode=rw", uri=True) as
         if not args.replace:
             parser.error("This device already has a token. Use --replace to revoke it and generate a new one.")
         db.execute("DELETE FROM storage_reporters WHERE device_id = ?", (args.device_id,))
-    db.execute("INSERT INTO storage_reporters (device_id, token_hash, scan_other_devices) VALUES (?, ?, ?)",
-               (args.device_id, digest, args.discover_drives))
+    db.execute("INSERT INTO storage_reporters (device_id, token_hash, scan_other_devices, discover_local) VALUES (?, ?, ?, ?)",
+               (args.device_id, digest, args.discover_drives, args.discover_local))
 
 print(token)
