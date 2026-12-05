@@ -112,6 +112,7 @@ function renderServices(services) {
       httpsLatency: latency(service.latency_ms),
     };
     for (const field of entry.querySelectorAll('[data-field]')) field.textContent = fields[field.dataset.field];
+    entry.querySelector('.service-state').classList.toggle('service-problem', !reachableStates.has(service.state));
     const link = entry.querySelector('.service-link');
     link.href = 'https://' + hostname;
     link.setAttribute('aria-label', 'Open ' + hostname);

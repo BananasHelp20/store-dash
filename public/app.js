@@ -602,29 +602,34 @@ function renderTray() {
     checked.append(element('dt', 'Last checked'), time);
     info.append(usage, checked);
   }
-  const controls = element('div', undefined, 'actions');
+  const footer = element('div', undefined, 'details-actions');
+  const controls = element('div', undefined, 'details-action-grid');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Details actions');
   if (!part) {
     controls.append(button('Add drive', (event) => openEditor(event.currentTarget, device, null, true), 'primary'),
       button('Add monitor', (event) => openEditor(event.currentTarget, device, null, 'monitor')));
   }
-  if (isDrive || isMonitor) {
-    controls.append(button(isMonitor ? 'Move monitor' : 'Move drive', (event) => openMove(event.currentTarget, device, part)));
-  }
   const lastDevice = !part && !device.is_tray && devices.filter((node) => !node.is_tray).length === 1;
   if (isDrive || isMonitor || (!part && !device.is_tray)) {
     const type = isMonitor ? 'monitor' : isDrive ? 'drive' : 'device';
-    controls.append(button('Edit ' + type, (event) => openEditor(event.currentTarget, device, part)));
+    controls.append(button('Edit ' + type, (event) => openEditor(event.currentTarget, device, part), part ? 'primary' : undefined));
+    if (part) controls.append(button('Move ' + type, (event) => openMove(event.currentTarget, device, part)));
     const remove = button('Delete ' + type, (event) => openConfirmation(event.currentTarget, device, part), 'danger');
     remove.disabled = lastDevice;
-    controls.append(remove);
+    const destructive = element('div', undefined, 'details-delete');
+    if (lastDevice) destructive.append(element('p', 'Keep at least one device in the Storage Monitor.', 'last-device'));
+    destructive.append(remove);
+    footer.append(destructive);
   }
+  if (controls.childElementCount) footer.prepend(controls);
   if (device.is_tray && !part) {
-    tray.replaceChildren(element('h4', item.name), info, controls);
+    tray.replaceChildren(element('h4', item.name), info);
   } else {
     const type = part?.interface === 'SD' ? 'SD card' : componentSections[component] || part?.type || 'Device';
-    tray.replaceChildren(element('p', type, 'tray-kind'), element('h4', item.name), info, controls);
+    tray.replaceChildren(element('p', type, 'tray-kind'), element('h4', item.name), info);
   }
-  if (lastDevice) tray.append(element('p', 'Keep at least one device in the Storage Monitor.', 'last-device'));
+  if (footer.childElementCount) tray.append(footer);
 }
 
 function renderStorageOverview(drives) {
