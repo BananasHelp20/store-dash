@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Instructor · Store Dash</title>
+    <link rel="icon" href="/favicon.ico?v=1" sizes="any">
+    <link rel="preload" href="/muscleon-background.webp?v=2" as="image">
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/navigation.js?v=2"></script>
+    <script defer src="/instructor.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="brand" href="/" aria-label="Store Dash home">
+          <img class="brand-mark" src="/disk-icon.png?v=1" width="40" height="40" alt="">
+          <span>Store <strong>Dash</strong></span>
+        </a>
+        <nav class="navigation" aria-label="Dashboard">
+          <a href="/">Storage Monitor</a>
+          <a href="/backup">Backup</a>
+          <a href="/health">Service Health</a>
+          <a href="/todo">To-do</a>
+          <a class="current" href="/instructor" aria-current="page">Instructor<span class="nav-selection" aria-hidden="true"></span></a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell dashboard" id="main" tabindex="-1">
+      <section class="page-head operations-heading" aria-labelledby="page-title">
+        <div class="hero-copy"><h1 id="page-title">Instructor</h1><p>Keep instructions for each session in its own list.</p></div>
+        <button id="instructor-new" class="primary" type="button" disabled>New list</button>
+      </section>
+      <section class="inventory" aria-label="Session lists">
+        <p id="instructor-error" class="form-error" role="alert"></p>
+        <button id="instructor-retry" type="button" hidden>Retry</button>
+        <p id="instructor-empty" class="task-empty" hidden>Create a list to start adding instructions.</p>
+        <div id="instructor-workspace" hidden>
+          <div class="instructor-toolbar">
+            <label class="field">Session list <select id="instructor-lists"></select></label>
+            <div class="actions">
+              <button id="instructor-manage" type="button">Edit list</button>
+              <button id="instructor-add-task" class="primary" type="button">Add task</button>
+            </div>
+          </div>
+          <p id="instructor-no-tasks" class="task-empty" hidden>Add the first task to this list.</p>
+          <ol id="instructor-tasks" class="task-list" aria-label="Session tasks"></ol>
+        </div>
+      </section>
+    </main>
+    <dialog id="instructor-editor" aria-labelledby="instructor-editor-title">
+      <form id="instructor-form" autocomplete="off">
+        <h2 id="instructor-editor-title"></h2>
+        <label id="instructor-short-label"><span id="instructor-field-label"></span><input id="instructor-short" maxlength="160" required></label>
+        <label id="instructor-long-label" hidden>Subtask<textarea id="instructor-long" class="instruction-text" rows="5" maxlength="1200" disabled required></textarea></label>
+        <p id="instructor-editor-error" class="form-error" role="alert"></p>
+        <div class="actions task-editor-actions">
+          <button id="instructor-remove" class="danger" type="button" hidden>Delete</button>
+          <button id="instructor-cancel" type="button">Cancel</button>
+          <button id="instructor-save" class="primary" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

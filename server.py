@@ -23,6 +23,9 @@ ASSETS = {
     "/todo": ("todo.html", "text/html; charset=utf-8"),
     "/todo/": ("todo.html", "text/html; charset=utf-8"),
     "/todo.js": ("todo.js", "text/javascript; charset=utf-8"),
+    "/instructor": ("instructor.html", "text/html; charset=utf-8"),
+    "/instructor/": ("instructor.html", "text/html; charset=utf-8"),
+    "/instructor.js": ("instructor.js", "text/javascript; charset=utf-8"),
     "/backup": ("backup.html", "text/html; charset=utf-8"),
     "/backup/": ("backup.html", "text/html; charset=utf-8"),
     "/health": ("health.html", "text/html; charset=utf-8"),
@@ -44,6 +47,8 @@ ASSET_CACHE_VERSIONS = {
 DEVICES = re.compile(r"/api/devices(?:/([1-9][0-9]{0,17}))?")
 PARTS = re.compile(r"/api/devices/([1-9][0-9]{0,17})/parts(?:/([1-9][0-9]{0,17})(/move)?)?")
 TODOS = re.compile(r"/api/todos(?:/([1-9][0-9]{0,17}))?")
+INSTRUCTOR_LISTS = re.compile(r"/api/instructor/lists(?:/([1-9][0-9]{0,17}))?")
+INSTRUCTOR_ITEMS = re.compile(r"/api/instructor/lists/([1-9][0-9]{0,17})/items(?:/([1-9][0-9]{0,17}))?")
 DRIVE_TYPES = {"HDD", "SSD"}
 DRIVE_HEALTH = {"", "good", "caution", "bad"}
 DRIVE_COLUMNS = {
@@ -97,6 +102,19 @@ def initialize():
                 description TEXT NOT NULL DEFAULT '',
                 done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
                 parent_id INTEGER REFERENCES todos(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS instructor_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS instructor_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER NOT NULL REFERENCES instructor_lists(id) ON DELETE CASCADE,
+                parent_id INTEGER,
+                text TEXT NOT NULL,
+                done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+                UNIQUE (list_id, id),
+                FOREIGN KEY (list_id, parent_id) REFERENCES instructor_items(list_id, id) ON DELETE CASCADE
             );
         """)
         db.execute("BEGIN IMMEDIATE")
@@ -321,13 +339,7 @@ def change_todo(db, method, task_id, fields):
             raise RequestError(422, "Add subtasks directly beneath a main task.")
 
     title = required_text(fields, "title", "Task title")
-    description = fields.get("description", "")
-    if not isinstance(description, str) or len(description) > 1200:
-        raise RequestError(422, "Descriptions must be 1,200 characters or fewer.")
-    description = description.replace("\r\n", "\n").replace("\r", "\n")
-    if any((ord(char) < 32 and char not in "\n\t") or ord(char) == 127
-           or 0xD800 <= ord(char) <= 0xDFFF for char in description):
-        raise RequestError(422, "The description contains an unsupported character.")
+    description = multiline_text(fields.get("description", ""), "Description")
     done = fields.get("done", False)
     if not isinstance(done, bool):
         raise RequestError(422, "Choose whether the task is complete.")
@@ -341,6 +353,85 @@ def change_todo(db, method, task_id, fields):
         db.execute("UPDATE todos SET title = ?, description = ?, done = ? WHERE id = ?",
                    (title, description, done, task_id))
     return {"id": int(task_id), "title": title, "description": description, "done": done, "parent_id": parent_id}
+
+
+def multiline_text(value, label):
+    if not isinstance(value, str) or len(value) > 1200:
+        raise RequestError(422, f"{label} must be 1,200 characters or fewer.")
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    if any((ord(char) < 32 and char not in "\n\t") or ord(char) == 127
+           or 0xD800 <= ord(char) <= 0xDFFF for char in value):
+        raise RequestError(422, f"{label} contains an unsupported character.")
+    return value
+
+
+def instructor_list(db, list_id=None):
+    if list_id is None:
+        return {"lists": [dict(row) for row in db.execute("SELECT id, name FROM instructor_lists ORDER BY id")]}
+    row = db.execute("SELECT id, name FROM instructor_lists WHERE id = ?", (list_id,)).fetchone()
+    if row is None:
+        raise RequestError(404, "Instructor list not found.")
+    return dict(row)
+
+
+def instructor_details(db, list_id):
+    result = instructor_list(db, list_id)
+    if list_id is not None:
+        result["items"] = [task_record(row) for row in db.execute(
+            "SELECT id, parent_id, text, done FROM instructor_items WHERE list_id = ? ORDER BY id", (list_id,)
+        )]
+    return result
+
+
+def change_instructor_list(db, method, list_id, fields):
+    if list_id is not None:
+        instructor_list(db, list_id)
+    if method == "DELETE":
+        db.execute("DELETE FROM instructor_lists WHERE id = ?", (list_id,))
+        return {"id": int(list_id)}
+    name = required_text(fields, "name", "List name")
+    if method == "POST":
+        list_id = db.execute("INSERT INTO instructor_lists (name) VALUES (?)", (name,)).lastrowid
+    else:
+        db.execute("UPDATE instructor_lists SET name = ? WHERE id = ?", (name, list_id))
+    return {"id": int(list_id), "name": name}
+
+
+def change_instructor_item(db, method, list_id, item_id, fields):
+    instructor_list(db, list_id)
+    parent_id = fields.get("parent_id")
+    if item_id is not None:
+        row = db.execute("SELECT id, parent_id, text, done FROM instructor_items WHERE list_id = ? AND id = ?",
+                         (list_id, item_id)).fetchone()
+        if row is None:
+            raise RequestError(404, "Instructor task not found.")
+        if method == "DELETE":
+            db.execute("DELETE FROM instructor_items WHERE id = ?", (item_id,))
+            return {"id": int(item_id)}
+        parent_id = row["parent_id"]
+        fields = task_record(row) | fields
+    elif parent_id is not None:
+        if type(parent_id) is not int or not 1 <= parent_id < 10**18:
+            raise RequestError(422, "Choose an existing parent task.")
+        parent = db.execute("SELECT parent_id FROM instructor_items WHERE list_id = ? AND id = ?",
+                            (list_id, parent_id)).fetchone()
+        if parent is None or parent["parent_id"] is not None:
+            raise RequestError(422, "Add subtasks beneath a main task in this list.")
+    if parent_id is None:
+        text = required_text(fields, "text", "Task")
+    else:
+        text = multiline_text(fields.get("text"), "Subtask")
+        if not text.strip():
+            raise RequestError(422, "Enter a subtask.")
+    done = fields.get("done", False)
+    if type(done) is not bool:
+        raise RequestError(422, "Choose whether the task is complete.")
+    if method == "POST":
+        item_id = db.execute("INSERT INTO instructor_items (list_id, parent_id, text, done) VALUES (?, ?, ?, ?)",
+                             (list_id, parent_id, text, done)).lastrowid
+    else:
+        db.execute("UPDATE instructor_items SET text = ?, done = ? WHERE id = ?", (text, done, item_id))
+    return {"id": int(item_id), "parent_id": parent_id, "text": text, "done": done}
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -374,13 +465,19 @@ class Dashboard(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "Europa backup status is currently unavailable."})
         elif path == "/api/health":
             self.send_json(200, operations.health(refresh=query_string == "refresh=1"))
-        elif path in ("/api/inventory", "/api/todos"):
-            query = inventory if path == "/api/inventory" else todo_list
+        elif path in ("/api/inventory", "/api/todos") or (instructor_match := INSTRUCTOR_LISTS.fullmatch(path)):
             try:
                 with closing(connect()) as db, db:
                     db.execute("BEGIN")
-                    result = query(db)
+                    if path == "/api/inventory":
+                        result = inventory(db)
+                    elif path == "/api/todos":
+                        result = todo_list(db)
+                    else:
+                        result = instructor_details(db, instructor_match.group(1))
                 self.send_json(200, result)
+            except RequestError as error:
+                self.send_json(error.status, {"error": str(error)})
             except sqlite3.Error:
                 self.log_error("Dashboard database read failed")
                 self.send_json(503, {"error": "Could not load dashboard data. Try again shortly."})
@@ -423,6 +520,12 @@ class Dashboard(BaseHTTPRequestHandler):
             if task_match:
                 self.write_todo(task_match.group(1))
                 return
+            if list_match := INSTRUCTOR_LISTS.fullmatch(self.path):
+                self.write_instructor(list_match.group(1))
+                return
+            if item_match := INSTRUCTOR_ITEMS.fullmatch(self.path):
+                self.write_instructor(item_match.group(2), item_match.group(1))
+                return
             device_match = DEVICES.fullmatch(self.path)
             part_match = PARTS.fullmatch(self.path)
             if not device_match and not part_match:
@@ -464,6 +567,18 @@ class Dashboard(BaseHTTPRequestHandler):
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             result = change_todo(db, self.command, task_id, fields)
+        self.send_json(HTTPStatus.CREATED if self.command == "POST" else HTTPStatus.OK, result)
+
+    def write_instructor(self, resource_id, list_id=None):
+        if (self.command == "POST") != (resource_id is None):
+            raise RequestError(405, "This operation is unavailable for that address.")
+        fields = {} if self.command == "DELETE" else self.read_fields()
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if list_id is None:
+                result = change_instructor_list(db, self.command, resource_id, fields)
+            else:
+                result = change_instructor_item(db, self.command, list_id, resource_id, fields)
         self.send_json(HTTPStatus.CREATED if self.command == "POST" else HTTPStatus.OK, result)
 
     def storage_report(self):

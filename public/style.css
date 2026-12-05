@@ -218,7 +218,7 @@ button:disabled, button:disabled:hover, button[aria-disabled="true"] { cursor: d
 
 @media (max-width: 48rem) {
   .masthead-inner { flex-wrap: wrap; padding-block: .4rem; }
-  .navigation { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .navigation { display: grid; width: 100%; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .navigation a { padding-inline: .38rem; }
 }
 
@@ -487,6 +487,15 @@ dialog .actions { justify-content: flex-end; margin-top: .45rem; }
 .task-copy { padding-top: .5rem; min-width: 0; overflow-wrap: anywhere; }
 .task-title { font-weight: 700; }
 .task-description { margin-top: .18rem; white-space: pre-wrap; color: var(--muted); }
+.instructor-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: 1rem; }
+.instructor-toolbar .field { flex: 1 1 15rem; min-width: 0; }
+.instructor-toolbar select { width: 100%; }
+.instruction-subtasks { list-style: none; display: grid; gap: .4rem; margin: 0 .75rem .7rem 2rem; padding-left: .55rem; border-left: 1px solid var(--glass-divider); }
+.instruction-subtask { display: flex; align-items: start; gap: .5rem; padding: .5rem; }
+.instruction-text { display: block; width: 100%; min-width: 0; min-height: 4.2rem; resize: vertical; font: inherit; color: var(--text); background: var(--glass-panel); padding: .55rem .65rem; border: 1px solid var(--glass-line); border-radius: .55rem; }
+.instruction-subtask .instruction-text { field-sizing: content; }
+.instructor-add-subtask { margin-top: .3rem; color: var(--cyan); }
+#instructor-remove { margin-inline-end: auto; }
 .task-actions { justify-content: flex-end; }
 .task-expand, .task-add-inline { display: flex; align-items: center; gap: .55rem; margin-top: .1rem; padding: .3rem .1rem; border-color: transparent; background: transparent; color: var(--cyan); font-size: .875rem; text-align: left; }
 .task-expand::before { content: ""; flex: none; width: .45rem; height: .45rem; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); }

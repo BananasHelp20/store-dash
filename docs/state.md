@@ -1,6 +1,6 @@
 # State and credentials
 
-The Dashboard code and assets live in `/opt/willi-dashboard`. The live SQLite database is `/var/lib/willi-dashboard/inventory.sqlite3`. It holds inventory, drive readings, to-do items, and hashes of device reporter tokens. Keep it outside the public repository.
+The Dashboard code and assets live in `/opt/willi-dashboard`. The live SQLite database is `/var/lib/willi-dashboard/inventory.sqlite3`. It holds inventory, drive readings, to-do items, Instructor lists, and hashes of device reporter tokens. Keep it outside the public repository.
 
 ## Export the live database
 
