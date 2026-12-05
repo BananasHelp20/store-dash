@@ -17,6 +17,8 @@ const addDevice = byId('add-device');
 const dialogTriggers = new WeakMap();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const driveTypes = ['HDD', 'SSD'];
+const componentSections = { cpu: 'Processors', ram: 'RAM modules', gpu: 'Graphics cards', monitor: 'Monitors' };
+const movableSelector = '[data-drive-id], [data-monitor-id]';
 const healthLabels = { good: 'Good', caution: 'Caution', bad: 'Bad' };
 const openDevices = new Set();
 const capacityNumber = new Intl.NumberFormat(undefined, {
@@ -92,19 +94,32 @@ function markDrop(node, position) {
 
 function treePositions() {
   const positions = new Map();
-  for (const node of tree.querySelectorAll('.device-item, .part-item')) {
+  for (const node of tree.querySelectorAll('.device-item, ' + movableSelector)) {
     const box = node.getBoundingClientRect();
     if (!box.height) continue;
-    const key = node.dataset.driveId ?? node.id;
+    const key = movableKey(node) ?? node.id;
     positions.set(key, { node, x: box.left + scrollX, y: box.top + scrollY });
   }
   return positions;
 }
 
-function animateDriveMove(previous, movedId) {
+function movableKey(node) {
+  if (node.dataset.monitorId) return 'monitor-' + node.dataset.monitorId;
+  return node.dataset.driveId;
+}
+
+function partKey(part) {
+  return part.kind ? part.kind + '-' + part.id : String(part.id);
+}
+
+function partsOf(device, kind) {
+  return kind ? (device.components ?? []).filter((item) => item.kind === kind) : device.parts;
+}
+
+function animateDriveMove(previous, movedKey) {
   for (const [key, next] of treePositions()) {
     const before = previous.get(key);
-    const moved = next.node.dataset.driveId === String(movedId);
+    const moved = key === movedKey;
     const x = before ? before.x - next.x : 0;
     const y = before ? before.y - next.y : 10;
     if (!moved && (!before || Math.abs(x) + Math.abs(y) < 1)) continue;
@@ -123,8 +138,10 @@ function animateDriveMove(previous, movedId) {
 function hitDropTarget(drag) {
   const node = document.elementFromPoint(drag.x, drag.y)?.closest('.part-item, .device-header');
   if (!node || !tree.contains(node) || node === drag.node) return null;
+  const anchorId = drag.part.kind ? node.dataset.monitorId : node.dataset.driveId;
+  if (node.matches('.part-item') && !anchorId) return null;
   const device = Number(node.closest('.device-row').dataset.deviceId);
-  const anchor = node.dataset.driveId ? Number(node.dataset.driveId) : null;
+  const anchor = anchorId ? Number(anchorId) : null;
   const bounds = node.getBoundingClientRect();
   const after = anchor !== null && drag.y > bounds.top + bounds.height / 2;
   return { node, device, anchor, after, position: anchor === null ? 'device' : after ? 'after' : 'before' };
@@ -169,10 +186,11 @@ function releaseDrag(drag) {
 
 tree.addEventListener('pointerdown', (event) => {
   if (moving || event.button !== 0 || !event.isPrimary || event.pointerType !== 'mouse') return;
-  const node = event.target.closest('.part-item');
+  const node = event.target.closest(movableSelector);
   if (!node) return;
   const device = devices.find((item) => item.id === Number(node.closest('.device-row').dataset.deviceId));
-  const part = device.parts.find((item) => item.id === Number(node.dataset.driveId));
+  const part = partsOf(device, node.dataset.monitorId ? 'monitor' : undefined)
+    .find((item) => item.id === Number(node.dataset.monitorId ?? node.dataset.driveId));
   const bounds = node.getBoundingClientRect();
   dragged = {
     node, part, source: device.id, pointerId: event.pointerId,
@@ -225,7 +243,7 @@ document.addEventListener('pointerup', async (event) => {
   try {
     const landing = { x: drag.x - drag.grabX + scrollX, y: drag.y - drag.grabY + scrollY };
     await movePart(drag.source, drag.part, target.device, target.anchor, target.after, landing);
-    revealDetails(byId('select-' + target.device + '-' + drag.part.id));
+    revealDetails(byId('select-' + target.device + '-' + partKey(drag.part)));
   } catch (error) {
     feedback(error.message, true);
   } finally {
@@ -326,12 +344,22 @@ function updateReadings({ devices: scanned }) {
   }
   const trayDevice = devices.find((device) => device.is_tray);
   const scannedTray = scanned.find((device) => device.is_tray);
-  if (trayDevice && scannedTray && !editor.open && !confirmDialog.open && !dragged && !moving) {
+  if (!editor.open && !confirmDialog.open && !moveDialog.open && !dragged && !moving) {
+    const reported = new Map(scanned.map((device) => [device.id, device.components ?? []]));
+    const componentsChanged = devices.some((device) =>
+      reported.has(device.id) && JSON.stringify(device.components ?? []) !== JSON.stringify(reported.get(device.id)));
     const known = new Set(devices.flatMap((device) => device.parts.map((part) => part.id)));
-    const newDrives = scannedTray.parts.filter((part) => part.detected_once && !known.has(part.id));
-    if (newDrives.length) {
+    const newDrives = scannedTray?.parts.filter((part) => part.detected_once && !known.has(part.id)) ?? [];
+    if (componentsChanged || (trayDevice && newDrives.length)) {
       const focused = document.activeElement?.id;
-      trayDevice.parts.push(...newDrives);
+      if (trayDevice) trayDevice.parts.push(...newDrives);
+      for (const device of devices) {
+        if (reported.has(device.id)) device.components = reported.get(device.id);
+      }
+      if (selection?.kind) {
+        const owner = devices.find((device) => partsOf(device, selection.kind).some((item) => item.id === selection.part));
+        if (owner) selection.device = owner.id;
+      }
       render();
       if (focused) byId(focused)?.focus({ preventScroll: true });
       return;
@@ -341,10 +369,10 @@ function updateReadings({ devices: scanned }) {
 }
 
 function selectionButton(device, part = null, toggleHardware) {
-  const id = 'select-' + device.id + (part ? '-' + part.id : '');
+  const id = 'select-' + device.id + (part ? '-' + partKey(part) : '');
   const node = button(undefined, () => {
     if (node === suppressedClick) return;
-    selection = { device: device.id, part: part?.id };
+    selection = { device: device.id, part: part?.id, kind: part?.kind };
     tree.querySelector('[aria-current="true"]')?.removeAttribute('aria-current');
     node.setAttribute('aria-current', 'true');
     renderTray();
@@ -354,12 +382,14 @@ function selectionButton(device, part = null, toggleHardware) {
       const narrow = window.matchMedia('(max-width: 48rem)').matches;
       revealDetails(narrow ? detailsTitle : node);
     }
-  }, part ? 'item part-item' : 'item device-item');
+  }, part ? 'item part-item' + (part.kind && part.kind !== 'monitor' ? ' fixed-component' : '') : 'item device-item');
   node.id = id;
   const item = part || device;
   const label = element('span');
-  label.append(element('strong', item.name), element('small', item.model));
-  if (part) {
+  label.append(element('strong', item.name));
+  if (item.model && item.model !== item.name) label.append(element('small', item.model));
+  if (part?.kind && part.detail) label.append(element('small', part.detail));
+  if (part && !part.kind) {
     const reading = element('small', undefined, 'drive-reading');
     reading.id = 'reading-' + part.id;
     showReading(reading, part);
@@ -368,23 +398,26 @@ function selectionButton(device, part = null, toggleHardware) {
   node.append(label);
   if (part) {
     node.tabIndex = -1;
-    node.dataset.driveId = part.id;
-    node.append(element('span', formatCapacity(part.capacity_mb), 'capacity'));
+    if (part.kind === 'monitor') node.dataset.monitorId = part.id;
+    if (!part.kind) {
+      node.dataset.driveId = part.id;
+      node.append(element('span', formatCapacity(part.capacity_mb), 'capacity'));
+    }
   } else {
     const total = usableDrives(device.parts).reduce((sum, drive) => sum + drive.capacity_mb, 0);
     const capacity = element('span', undefined, 'capacity');
     capacity.append(element('span', 'Total storage ', 'visually-hidden'), formatCapacity(total));
     node.append(capacity);
   }
-  if (selection?.device === device.id && selection.part === part?.id) {
+  if (selection?.device === device.id && selection.part === part?.id && selection.kind === part?.kind) {
     node.setAttribute('aria-current', 'true');
   }
   return node;
 }
 
-function appendHardwareGroup(branch, device, title, parts, id) {
+function appendHardwareGroup(branch, device, title, parts, id, heading = 'h4') {
   const group = element('ul');
-  const label = element('h4', title);
+  const label = element(heading, title);
   label.id = branch.id + '-' + id;
   group.setAttribute('aria-labelledby', label.id);
   for (const part of parts) {
@@ -473,9 +506,10 @@ function renderTree() {
     toggle.append(arrow);
     header.append(toggle, deviceButton);
     row.append(header, branch);
-    if (!device.parts.length) {
-      branch.append(element('p', 'No drives listed.', 'empty'));
-    }
+    const storage = element('section', undefined, 'hardware-section');
+    storage.id = branch.id + '-storage';
+    storage.append(element('h4', 'Storage'));
+    if (!device.parts.length) storage.append(element('p', 'No drives listed.', 'empty'));
     const groups = [];
     const detected = device.is_tray ? device.parts.filter((part) => part.detected_once) : [];
     for (const part of device.parts) {
@@ -486,11 +520,20 @@ function renderTree() {
       groups.at(-1).parts.push(part);
     }
     for (const [index, group] of groups.entries()) {
-      appendHardwareGroup(branch, device, group.name || (device.is_tray ? 'Unassigned' : 'OS not recorded'), group.parts, 'os-' + index);
+      appendHardwareGroup(storage, device, group.name || (device.is_tray ? 'Unassigned' : 'OS not recorded'), group.parts, 'os-' + index, 'h5');
     }
     if (device.is_tray) {
-      appendHardwareGroup(branch, device, 'Detected once', detected, 'detected-once');
-      if (!detected.length) branch.append(element('p', 'No automatically detected drives.', 'empty'));
+      appendHardwareGroup(storage, device, 'Detected once', detected, 'detected-once', 'h5');
+      if (!detected.length) storage.append(element('p', 'No automatically detected drives.', 'empty'));
+    }
+    branch.append(storage);
+    for (const [kind, label] of Object.entries(componentSections)) {
+      const components = partsOf(device, kind);
+      if (!components.length) continue;
+      const section = element('section', undefined, 'hardware-section');
+      section.id = branch.id + '-' + kind;
+      appendHardwareGroup(section, device, label, components, 'heading');
+      branch.append(section);
     }
     list.append(row);
   }
@@ -503,10 +546,15 @@ function renderTray() {
     tray.replaceChildren(element('p', 'Select a device or part to see its details.', 'empty'));
     return;
   }
-  const part = device.parts.find((item) => item.id === selection.part);
+  const part = partsOf(device, selection.kind).find((item) => item.id === selection.part);
+  const component = part?.kind;
+  const isDrive = part && !component;
+  const isMonitor = component === 'monitor';
   const item = part || device;
   const info = element('dl');
-  const fields = part
+  const fields = component
+    ? [['Assigned to', device.name], ['Model', part.model || 'Not recorded'], ['Serial number', part.serial || 'Not reported']]
+    : isDrive
     ? [[device.is_tray ? 'Location' : 'Device', device.name], ['Model', part.model], ['Serial number', part.serial], ['Capacity', formatCapacity(part.capacity_mb)]]
     : device.is_tray
       ? [['Drives', String(device.parts.length)]]
@@ -515,7 +563,12 @@ function renderTray() {
     if (device.hardware) fields.push(...device.hardware);
     else fields.push(['Hardware overview', 'Not recorded']);
   }
-  if (part) {
+  if (component) {
+    if (part.detail) fields.push(['Details', part.detail]);
+    if (part.detected_on) fields.push(['Detected on', part.detected_on]);
+    if (part.present === 0) fields.push(['Status', 'Absent in the latest scan']);
+  }
+  if (isDrive) {
     fields.splice(1, 0, ['Manufacturer', part.manufacturer || 'Not recorded']);
     fields.push(
       ['Operating system', part.operating_system || 'Not recorded'],
@@ -528,7 +581,7 @@ function renderTray() {
     row.append(element('dt', label), element('dd', value));
     info.append(row);
   }
-  if (part) {
+  if (isDrive) {
     const row = element('div');
     const value = element('dd');
     const label = healthLabels[part.health];
@@ -536,7 +589,7 @@ function renderTray() {
     row.append(element('dt', 'Health'), value);
     info.append(row);
   }
-  if (part) {
+  if (isDrive) {
     const usage = element('div');
     usage.hidden = !part.reading;
     const value = element('dd');
@@ -551,19 +604,25 @@ function renderTray() {
     info.append(usage, checked);
   }
   const controls = element('div', undefined, 'actions');
-  if (!part) controls.append(button('Add drive', (event) => openEditor(event.currentTarget, device, null, true), 'primary'));
-  if (part) controls.append(button('Move drive', (event) => openMove(event.currentTarget, device, part)));
+  if (!part) {
+    controls.append(button('Add drive', (event) => openEditor(event.currentTarget, device, null, true), 'primary'),
+      button('Add monitor', (event) => openEditor(event.currentTarget, device, null, 'monitor')));
+  }
+  if (isDrive || isMonitor) {
+    controls.append(button(isMonitor ? 'Move monitor' : 'Move drive', (event) => openMove(event.currentTarget, device, part)));
+  }
   const lastDevice = !part && !device.is_tray && devices.filter((node) => !node.is_tray).length === 1;
-  if (part || !device.is_tray) {
-    controls.append(button(part ? 'Edit drive' : 'Edit device', (event) => openEditor(event.currentTarget, device, part)));
-    const remove = button(part ? 'Delete drive' : 'Delete device', (event) => openConfirmation(event.currentTarget, device, part), 'danger');
+  if (isDrive || isMonitor || (!part && !device.is_tray)) {
+    const type = isMonitor ? 'monitor' : isDrive ? 'drive' : 'device';
+    controls.append(button('Edit ' + type, (event) => openEditor(event.currentTarget, device, part)));
+    const remove = button('Delete ' + type, (event) => openConfirmation(event.currentTarget, device, part), 'danger');
     remove.disabled = lastDevice;
     controls.append(remove);
   }
   if (device.is_tray && !part) {
     tray.replaceChildren(element('h4', item.name), info, controls);
   } else {
-    tray.replaceChildren(element('p', part?.type || 'Device', 'tray-kind'), element('h4', item.name), info, controls);
+    tray.replaceChildren(element('p', componentSections[component] || part?.type || 'Device', 'tray-kind'), element('h4', item.name), info, controls);
   }
   if (lastDevice) tray.append(element('p', 'Keep at least one device in the Storage Monitor.', 'last-device'));
 }
@@ -632,16 +691,17 @@ async function movePart(source, part, destination, anchor = null, after = false,
   if (moving) throw new Error('Wait for the current move to finish.');
   moving = true;
   try {
-    const result = await request('/api/devices/' + source + '/parts/' + part.id + '/move', 'POST', {
+    const collection = part.kind === 'monitor' ? 'monitors' : 'parts';
+    const result = await request('/api/devices/' + source + '/' + collection + '/' + part.id + '/move', 'POST', {
       device_id: destination, anchor_id: anchor, after,
     });
     const positions = reducedMotion.matches ? null : treePositions();
-    if (landing) positions?.set(String(part.id), landing);
+    if (landing) positions?.set(partKey(part), landing);
     devices = result.devices;
-    selection = { device: destination, part: result.changed };
+    selection = { device: destination, part: result.changed, kind: part.kind };
     openDevices.add(destination);
     render();
-    if (positions) animateDriveMove(positions, part.id);
+    if (positions) animateDriveMove(positions, partKey(part));
     const device = devices.find((item) => item.id === destination);
     feedback(part.name + ' moved to ' + device.name + '.');
   } finally {
@@ -651,7 +711,7 @@ async function movePart(source, part, destination, anchor = null, after = false,
 
 function updateMovePositions() {
   const destination = devices.find((device) => device.id === Number(moveDestination.value));
-  const positions = destination.parts
+  const positions = partsOf(destination, moveSelection.part.kind)
     .filter((part) => part.id !== moveSelection.part.id)
     .map((part) => new Option('Before ' + part.name, part.id));
   movePosition.replaceChildren(new Option('At the end', ''), ...positions);
@@ -659,44 +719,52 @@ function updateMovePositions() {
 
 function openMove(trigger, device, part) {
   moveSelection = { source: device.id, part };
+  const title = part.kind === 'monitor' ? 'Move monitor' : 'Move drive';
+  byId('move-title').textContent = title;
+  byId('move-submit').textContent = title;
   byId('move-name').textContent = part.name;
   byId('move-error').textContent = '';
   moveDestination.replaceChildren(...devices.map((item) => new Option(item.name, item.id)));
   moveDestination.value = device.id;
   updateMovePositions();
-  const index = device.parts.findIndex((item) => item.id === part.id);
-  movePosition.value = device.parts[index + 1]?.id ?? '';
+  const siblings = partsOf(device, part.kind);
+  const index = siblings.findIndex((item) => item.id === part.id);
+  movePosition.value = siblings[index + 1]?.id ?? '';
   openDialog(moveDialog, trigger);
 }
 
 moveDestination.addEventListener('change', updateMovePositions);
 
 function openEditor(trigger, device = null, part = null, newPart = false) {
-  edit = { device, part, isPart: Boolean(part || newPart) };
+  const isMonitor = part?.kind === 'monitor' || newPart === 'monitor';
+  edit = { device, part, isPart: Boolean(part || newPart), isMonitor };
   editForm.reset();
   byId('editor-error').textContent = '';
   byId('editor-title').textContent = edit.isPart
-    ? (part ? 'Edit drive' : 'Add drive')
+    ? (part ? 'Edit ' : 'Add ') + (isMonitor ? 'monitor' : 'drive')
     : (device ? 'Edit device' : 'Add device');
   const partFields = byId('part-fields');
-  partFields.hidden = partFields.disabled = !edit.isPart;
+  partFields.hidden = partFields.disabled = !edit.isPart || isMonitor;
+  const monitorFields = byId('monitor-fields');
+  monitorFields.hidden = monitorFields.disabled = !isMonitor;
+  editForm.elements.namedItem('model').required = !isMonitor;
   const existing = part || (!newPart && device);
   if (existing) {
-    const values = part ? { ...part, ...capacityFields(part.capacity_mb) } : device;
+    const values = isMonitor ? { ...part, monitor_serial: part.serial } : part ? { ...part, ...capacityFields(part.capacity_mb) } : device;
     for (const [key, value] of Object.entries(values)) {
       const field = editForm.elements.namedItem(key);
       if (field) field.value = value;
     }
   }
   const driveFields = byId('drive-fields');
-  driveFields.hidden = driveFields.disabled = !edit.isPart;
+  driveFields.hidden = driveFields.disabled = !edit.isPart || isMonitor;
   openDialog(editor, trigger);
 }
 
 function openConfirmation(trigger, device, part) {
   removal = { device, part };
   byId('confirm-error').textContent = '';
-  byId('confirm-title').textContent = part ? 'Delete drive?' : 'Delete device?';
+  byId('confirm-title').textContent = part?.kind === 'monitor' ? 'Delete monitor?' : part ? 'Delete drive?' : 'Delete device?';
   byId('confirm-copy').textContent = part
     ? 'Delete “' + part.name + '” from “' + device.name + '”?'
     : 'Delete “' + device.name + '” and all of its listed hardware?';
@@ -728,21 +796,23 @@ function formAction(form, errorId, action) {
 }
 
 formAction(editForm, 'editor-error', async () => {
-  const { device, part, isPart } = edit;
+  const { device, part, isPart, isMonitor } = edit;
   const fields = Object.fromEntries(new FormData(editForm));
   const path = '/api/devices' + (device ? '/' + device.id : '')
-    + (isPart ? '/parts' + (part ? '/' + part.id : '') : '');
+    + (isPart ? (isMonitor ? '/monitors' : '/parts') + (part ? '/' + part.id : '') : '');
+  if (isMonitor) fields.serial = fields.monitor_serial;
   const result = await request(path, (isPart ? part : device) ? 'PATCH' : 'POST', fields);
   devices = result.devices;
-  selection = isPart ? { device: device.id, part: result.changed } : { device: result.changed };
+  selection = isPart ? { device: device.id, part: result.changed, kind: isMonitor ? 'monitor' : undefined } : { device: result.changed };
   openDevices.add(selection.device);
   render();
-  feedback(isPart ? 'Drive saved.' : 'Device saved.');
+  feedback(isMonitor ? 'Monitor saved.' : isPart ? 'Drive saved.' : 'Device saved.');
 });
 
 formAction(confirmForm, 'confirm-error', async () => {
   const { device, part } = removal;
-  const path = '/api/devices/' + device.id + (part ? '/parts/' + part.id : '');
+  const collection = part?.kind === 'monitor' ? 'monitors' : 'parts';
+  const path = '/api/devices/' + device.id + (part ? '/' + collection + '/' + part.id : '');
   const result = await request(path, 'DELETE');
   devices = result.devices;
   if (part) {
@@ -752,7 +822,7 @@ formAction(confirmForm, 'confirm-error', async () => {
     selectFirst();
   }
   render();
-  feedback(part ? 'Drive deleted.' : 'Device deleted.');
+  feedback(part?.kind === 'monitor' ? 'Monitor deleted.' : part ? 'Drive deleted.' : 'Device deleted.');
 });
 
 formAction(moveForm, 'move-error', async () => {

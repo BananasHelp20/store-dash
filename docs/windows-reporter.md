@@ -1,6 +1,6 @@
 # Report Windows drives once after sign-in
 
-The Windows reporter is a PowerShell script. It reads disk and partition information with `Get-Disk`, `Get-Partition`, and `Get-Volume`. It obtains the assigned serial numbers from Store Dash and sends one batch of measurements. It runs once at sign-in and exits after its request succeeds or its retries are exhausted. Windows does not need a timer or CrystalDiskInfo for this reporter.
+The Windows reporter is a PowerShell script. It reads disk and partition information with `Get-Disk`, `Get-Partition`, and `Get-Volume`. It obtains assigned drive serial numbers from Store Dash and sends one batch of measurements and detected CPUs, RAM modules, graphics cards, and monitors. It runs once at sign-in and exits after its request succeeds or its retries are exhausted. Windows does not need a timer or CrystalDiskInfo for this reporter.
 
 ## 1. Register the Windows device in Store Dash
 

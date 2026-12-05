@@ -12,6 +12,7 @@ from pathlib import Path
 
 import operations
 import storage_reports
+import hardware
 
 
 DATABASE = Path(os.environ.get("DASHBOARD_DB", "inventory.sqlite3"))
@@ -46,6 +47,7 @@ ASSET_CACHE_VERSIONS = {
 }
 DEVICES = re.compile(r"/api/devices(?:/([1-9][0-9]{0,17}))?")
 PARTS = re.compile(r"/api/devices/([1-9][0-9]{0,17})/parts(?:/([1-9][0-9]{0,17})(/move)?)?")
+MONITORS = re.compile(r"/api/devices/([1-9][0-9]{0,17})/monitors(?:/([1-9][0-9]{0,17})(/move)?)?")
 TODOS = re.compile(r"/api/todos(?:/([1-9][0-9]{0,17}))?")
 INSTRUCTOR_LISTS = re.compile(r"/api/instructor/lists(?:/([1-9][0-9]{0,17}))?")
 INSTRUCTOR_ITEMS = re.compile(r"/api/instructor/lists/([1-9][0-9]{0,17})/items(?:/([1-9][0-9]{0,17}))?")
@@ -119,6 +121,7 @@ def initialize():
         """)
         db.execute("BEGIN IMMEDIATE")
         storage_reports.initialize(db)
+        hardware.initialize(db)
         todo_columns = {row["name"] for row in db.execute("PRAGMA table_info(todos)")}
         if "parent_id" not in todo_columns:
             db.execute("ALTER TABLE todos ADD COLUMN parent_id INTEGER REFERENCES todos(id) ON DELETE CASCADE")
@@ -155,7 +158,7 @@ def initialize():
 def inventory(db):
     readings = storage_reports.inventory_readings(db)
     devices = {
-        row["id"]: dict(row) | {"parts": []}
+        row["id"]: dict(row) | {"parts": [], "components": []}
         for row in db.execute("SELECT id, name, model, is_tray FROM devices ORDER BY is_tray, name COLLATE NOCASE, id")
     }
     for row in db.execute(
@@ -168,6 +171,7 @@ def inventory(db):
         devices[part.pop("device_id")]["parts"].append(part)
     for row in db.execute("SELECT device_id, specifications FROM device_hardware_profiles"):
         devices[row["device_id"]]["hardware"] = json.loads(row["specifications"])
+    hardware.inventory(db, devices)
     return {"devices": list(devices.values())}
 
 
@@ -280,18 +284,20 @@ def create_discovered_drive(db, info):
     return part_id, tray["id"], serial
 
 
-def move_part(db, part_id, fields):
+def move_part(db, part_id, fields, monitor=False):
     destination = fields.get("device_id")
     anchor = fields.get("anchor_id")
     after = fields.get("after", False)
     if type(destination) is not int or not 1 <= destination < 10**18:
         raise RequestError(422, "Choose a destination device.")
     if type(after) is not bool or (anchor is not None and (type(anchor) is not int or not 1 <= anchor < 10**18)):
-        raise RequestError(422, "Choose a valid drive position.")
+        raise RequestError(422, "Choose a valid position.")
     if not db.execute("SELECT 1 FROM devices WHERE id = ?", (destination,)).fetchone():
         raise RequestError(404, "Destination device not found.")
+    table = "components" if monitor else "parts"
+    type_filter = "AND kind = 'monitor'" if monitor else ""
     rows = db.execute(
-        "SELECT id FROM parts WHERE device_id = ? AND id != ? ORDER BY sort_order, id",
+        f"SELECT id FROM {table} WHERE device_id = ? AND id != ? {type_filter} ORDER BY sort_order, id",
         (destination, part_id),
     )
     order = [row["id"] for row in rows]
@@ -302,8 +308,8 @@ def move_part(db, part_id, fields):
     else:
         raise RequestError(409, "That drop position is no longer available.")
     order.insert(position, int(part_id))
-    db.execute("UPDATE parts SET device_id = ? WHERE id = ?", (destination, part_id))
-    db.executemany("UPDATE parts SET sort_order = ? WHERE id = ?", enumerate(order, start=1))
+    db.execute(f"UPDATE {table} SET device_id = ? WHERE id = ?", (destination, part_id))
+    db.executemany(f"UPDATE {table} SET sort_order = ? WHERE id = ?", enumerate(order, start=1))
     return part_id
 
 
@@ -486,12 +492,12 @@ class Dashboard(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def read_fields(self):
+    def read_fields(self, limit=8192):
         if self.headers.get_content_type() != "application/json":
             raise RequestError(415, "Send changes as JSON.")
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 8192:
+            if not 0 < length <= limit:
                 raise RequestError(413, "Request size is invalid.")
             fields = json.loads(self.rfile.read(length))
             if not isinstance(fields, dict):
@@ -527,7 +533,8 @@ class Dashboard(BaseHTTPRequestHandler):
                 self.write_instructor(item_match.group(2), item_match.group(1))
                 return
             device_match = DEVICES.fullmatch(self.path)
-            part_match = PARTS.fullmatch(self.path)
+            monitor_match = MONITORS.fullmatch(self.path)
+            part_match = monitor_match or PARTS.fullmatch(self.path)
             if not device_match and not part_match:
                 raise RequestError(404, "Item not found.")
             device_id = (part_match or device_match).group(1)
@@ -541,12 +548,15 @@ class Dashboard(BaseHTTPRequestHandler):
                 db.execute("BEGIN IMMEDIATE")
                 if device_id and not db.execute("SELECT 1 FROM devices WHERE id = ?", (device_id,)).fetchone():
                     raise RequestError(404, "Device not found.")
-                if part_id and not db.execute(
-                    "SELECT 1 FROM parts WHERE id = ? AND device_id = ?", (part_id, device_id)
-                ).fetchone():
-                    raise RequestError(404, "Part not found.")
+                if part_id:
+                    check = ("SELECT 1 FROM components WHERE id = ? AND device_id = ? AND kind = 'monitor'"
+                             if monitor_match else "SELECT 1 FROM parts WHERE id = ? AND device_id = ?")
+                    if not db.execute(check, (part_id, device_id)).fetchone():
+                        raise RequestError(404, "Part not found.")
                 if moving_part:
-                    changed = move_part(db, part_id, fields)
+                    changed = move_part(db, part_id, fields, bool(monitor_match))
+                elif monitor_match:
+                    changed = hardware.change_monitor(db, self.command, device_id, part_id, fields)
                 elif part_match:
                     changed = change_part(db, self.command, device_id, part_id, fields)
                 else:
@@ -554,7 +564,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 result = inventory(db) | {"changed": int(changed)}
             status = HTTPStatus.CREATED if self.command == "POST" and not moving_part else HTTPStatus.OK
             self.send_json(status, result)
-        except RequestError as error:
+        except (RequestError, storage_reports.ReportError) as error:
             self.send_json(error.status, {"error": str(error)})
         except sqlite3.Error:
             self.log_error("Dashboard database write failed")
@@ -588,7 +598,10 @@ class Dashboard(BaseHTTPRequestHandler):
                 db.execute("BEGIN IMMEDIATE" if upload else "BEGIN")
                 scope = storage_reports.report_scope(db, self.headers.get("X-Storage-Token"))
                 if upload:
-                    result = storage_reports.save_report(db, scope, self.read_fields(), create_discovered_drive)
+                    fields = self.read_fields(limit=32768)
+                    result = storage_reports.save_report(db, scope, fields, create_discovered_drive)
+                    if "hardware" in fields:
+                        hardware.save_report(db, scope[0], fields["hardware"])
                 else:
                     result = storage_reports.describe_drives(scope)
             self.send_json(200, result)

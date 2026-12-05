@@ -2,6 +2,7 @@
 """Report measured filesystems and Proxmox thin-pool usage."""
 import json
 import re
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -195,6 +196,99 @@ def do_request(request):
     ))
 
 
+def component(name, slot, model="", serial="", detail="", family=""):
+    return {key: " ".join(value.split())[:160] for key, value in {
+        "name": name, "slot": slot, "model": model, "serial": serial, "detail": detail, "family": family,
+    }.items()}
+
+
+def dmi_components():
+    output = subprocess.check_output(["dmidecode", "--type", "4,17"], text=True, timeout=5)
+    hardware = {"cpu": [], "ram": []}
+    for block in output.split("\n\n"):
+        header = re.search(r"^Handle (0x[0-9A-Fa-f]+), DMI type (4|17),", block, re.M)
+        if not header:
+            continue
+        fields = dict(re.findall(r"^\t([^:\n]+):[ \t]*([^\n]*)", block, re.M))
+        serial, vendor = fields.get("Serial Number", ""), fields.get("Manufacturer", "")
+        if header[2] == "4" and fields.get("Status", "").startswith("Populated"):
+            socket = fields.get("Socket Designation") or header[1]
+            model = fields.get("Version") or "CPU"
+            hardware["cpu"].append(component(model, socket, model, serial, socket))
+        elif header[2] == "17" and re.match(r"^\d+\s+(?:MB|GB|TB)\b", fields.get("Size", "")):
+            slot = fields.get("Locator") or header[1]
+            model = fields.get("Part Number", "").strip()
+            name = " ".join(filter(None, (vendor, fields["Size"], fields.get("Type"))))
+            hardware["ram"].append(component(name, slot, model, serial, slot, model))
+    return hardware
+
+
+def nvidia_serials():
+    try:
+        rows = subprocess.check_output(["nvidia-smi", "--query-gpu=pci.bus_id,uuid", "--format=csv,noheader"],
+                                       stderr=subprocess.DEVNULL, text=True, timeout=5)
+        return {bus.strip()[-12:].lower(): uuid.strip() for bus, uuid in
+                (line.split(",", 1) for line in rows.splitlines() if "," in line)}
+    except (OSError, subprocess.SubprocessError):
+        return {}
+
+
+def graphics_components():
+    output = subprocess.check_output(["lspci", "-Dmmnn"], text=True, timeout=5)
+    uuids = nvidia_serials()
+    graphics = []
+    for line in output.splitlines():
+        slot, category, vendor, model, *_ = shlex.split(line)
+        if not re.search(r"\[03[0-9a-f]{2}\]$", category, re.I):
+            continue
+        serial = uuids.get(slot.lower(), "")
+        graphics.append(component(re.sub(r" \[[0-9a-f]{4}\]$", "", model, flags=re.I), slot,
+                                  vendor, serial, slot))
+    return graphics
+
+
+def display_component(connector, edid):
+    if len(edid) < 128 or edid[:8] != bytes.fromhex("00 ff ff ff ff ff ff 00"):
+        return component("Connected monitor", connector, detail=connector)
+    code = int.from_bytes(edid[8:10], "big")
+    vendor = "".join(chr(64 + ((code >> shift) & 31)) for shift in (10, 5, 0))
+    product = f"{int.from_bytes(edid[10:12], 'little'):04X}"
+    descriptors = {}
+    for offset in range(54, 126, 18):
+        descriptor = edid[offset:offset + 18]
+        if descriptor[:3] == b"\0\0\0":
+            descriptors[descriptor[3]] = descriptor[5:].decode("ascii", errors="ignore").split("\n")[0].strip()
+    serial_number = int.from_bytes(edid[12:16], "little")
+    serial = descriptors.get(255) or (str(serial_number) if serial_number not in (0, 0xffffffff) else "")
+    return component(descriptors.get(252) or f"{vendor} {product}", connector, f"{vendor} {product}",
+                     serial, connector, vendor + product)
+
+
+def monitor_components():
+    monitors = []
+    for status in sorted(Path("/sys/class/drm").glob("card*-*/status")):
+        if status.read_text().strip() != "connected":
+            continue
+        connector = status.parent.name
+        try:
+            edid = (status.parent / "edid").read_bytes()
+        except OSError:
+            edid = b""
+        monitors.append(display_component(connector, edid))
+    return monitors
+
+
+def scan_hardware():
+    result = {}
+    for scan in (dmi_components, lambda: {"gpu": graphics_components()},
+                 lambda: {"monitor": monitor_components()}):
+        try:
+            result.update(scan())
+        except (OSError, subprocess.SubprocessError, ValueError):
+            print(f"Skipped a hardware scan: {scan.__name__} was unavailable.")
+    return result
+
+
 def main():
     config = json.loads(Path(sys.argv[1]).read_text())
     def send(data=None):
@@ -250,8 +344,10 @@ def main():
             disk, smart = matches[0]
             if (number(disk["size"]) or 0) >= 1_000_000:
                 discovered.append(describe_new(disk, serial, smart, usage(disk, pvs, lvs, filesystems)))
-    result = send({"drives": readings, "discovered": discovered})
+    hardware = scan_hardware()
+    result = send({"drives": readings, "discovered": discovered, "hardware": hardware})
     print(f"Accepted {result['accepted']} drive readings at {result['checked_at']}; discovered {result.get('discovered', 0)} new drives.")
+    print("Hardware reported: " + ", ".join(f"{kind}={len(items)}" for kind, items in hardware.items()))
 
 
 if __name__ == "__main__":

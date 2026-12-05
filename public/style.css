@@ -336,6 +336,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .capacity { color: var(--text); font-size: .85rem; text-align: right; white-space: nowrap; }
 .branches h4 { margin: .7rem 0 .35rem; color: var(--cyan); font-size: .875rem; }
 .branches h4:first-child { margin-top: 0; }
+.hardware-section + .hardware-section { margin-top: 1.15rem; }
+.hardware-section h5 { margin: .55rem 0 .3rem; padding-left: .4rem; font-size: .82rem; color: var(--muted); }
+.hardware-section h4 + ul { margin-top: .35rem; }
 .branches ul { display: grid; gap: .25rem; }
 .part-item {
   position: relative;
@@ -344,6 +347,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   transition: opacity 180ms ease, background-color 200ms ease, border-color 200ms ease, color 140ms ease;
 }
 .tree .part-item.dragging { opacity: .42; cursor: grabbing; }
+.part-item.fixed-component { cursor: pointer; }
 .tree.is-dragging, .tree.is-dragging button { cursor: grabbing; }
 .part-item.drive-drag-preview {
   position: fixed;

@@ -83,6 +83,10 @@
         <h2 id="editor-title"></h2>
         <label>Name <input name="name" maxlength="160" required autofocus></label>
         <label>Model <input name="model" maxlength="160" required></label>
+        <fieldset id="monitor-fields" hidden disabled>
+          <legend class="visually-hidden">Monitor information</legend>
+          <label>Serial number <input name="monitor_serial" maxlength="160" spellcheck="false"></label>
+        </fieldset>
         <fieldset id="part-fields" hidden disabled>
           <legend class="visually-hidden">Drive information</legend>
           <div class="field">
@@ -132,7 +136,7 @@
         <p id="move-error" class="form-error" role="alert"></p>
         <div class="actions">
           <button type="button" data-close>Cancel</button>
-          <button class="primary" type="submit">Move drive</button>
+          <button id="move-submit" class="primary" type="submit">Move drive</button>
         </div>
       </form>
     </dialog>

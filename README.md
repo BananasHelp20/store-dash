@@ -4,7 +4,7 @@ Store Dash is a self-hosted dashboard for storage inventory, Proxmox guest backu
 
 | Page | What it shows |
 | --- | --- |
-| Storage Monitor | Devices, drives, health, measured usage, and an unassigned hardware tray |
+| Storage Monitor | Devices, storage by operating system, processors, RAM modules, graphics cards, monitors, and an unassigned hardware tray |
 | Backup | External HDD status, guest backup progress, and errors by guest |
 | Service Health | Ping and HTTPS reachability for configured hostnames |
 | To-do | Editable tasks and subtasks |
@@ -22,3 +22,5 @@ Run `python server.py` from the repository root and open `http://127.0.0.1:8185`
 - [Read Instructor lists from a session](docs/instructor.md)
 
 The repository includes the live application, static assets, both reporters, the backup bridge, and deployment files with example settings. Configure your own addresses and credentials before installing. The Dashboard database, deployed site settings, and reporter credentials are private operational data.
+
+Monitors can be registered manually, reordered or moved between devices and the Tray. Their assignment and last detected device are shown separately. CPUs, RAM modules, and graphics cards follow the registered device that detects their stable hardware identifier. When firmware or a driver supplies only a model and a device-local slot, Store Dash tracks the component on that device. A serial-less component cannot be matched reliably across computers.
