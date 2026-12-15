@@ -365,6 +365,7 @@ function updateReadings({ devices: scanned }) {
     }
   }
   renderStorageOverview(usableDrives(devices.flatMap((device) => device.parts)));
+  if (!selection) renderTray();
 }
 
 function selectionButton(device, part = null, toggleHardware) {
@@ -542,7 +543,23 @@ function renderTree() {
 function renderTray() {
   const device = devices.find((item) => item.id === selection?.device);
   if (!device) {
-    tray.replaceChildren(element('p', 'Select a device or part to see its details.', 'empty'));
+    const drives = usableDrives(devices.flatMap((item) => item.parts));
+    const { used, unused, undetected } = storageCapacity(drives);
+    const info = element('dl');
+    for (const [label, value] of [
+      ['Devices', devices.filter((item) => !item.is_tray).length],
+      ['Hard drives', drives.filter((part) => part.type === 'HDD').length],
+      ['Solid-state drives', drives.filter((part) => part.type === 'SSD').length],
+      ['Total storage', formatCapacity(used + unused + undetected)],
+      ['Used', formatCapacity(used)],
+      ['Unused', formatCapacity(unused)],
+      ['Undetected', formatCapacity(undetected)],
+    ]) {
+      const row = element('div');
+      row.append(element('dt', label), element('dd', value));
+      info.append(row);
+    }
+    tray.replaceChildren(element('h4', 'Inventory overview'), info);
     return;
   }
   const part = partsOf(device, selection.kind).find((item) => item.id === selection.part);
@@ -559,8 +576,18 @@ function renderTray() {
       ? [['Drives', String(device.parts.length)]]
       : [['Model', device.model], ['Drives', String(device.parts.length)]];
   if (!part && !device.is_tray) {
-    if (device.hardware) fields.push(...device.hardware);
-    else fields.push(['Hardware overview', 'Not recorded']);
+    const hardwareCounts = [
+      ['cpu', 'processor', 'processors'],
+      ['ram', 'RAM module', 'RAM modules'],
+      ['gpu', 'graphics card', 'graphics cards'],
+      ['monitor', 'monitor', 'monitors'],
+    ].flatMap(([kind, singular, plural]) => {
+      const count = partsOf(device, kind).length;
+      return count ? [count + ' ' + (count === 1 ? singular : plural)] : [];
+    });
+    if (hardwareCounts.length) fields.push(['Hardware overview', hardwareCounts.join(' · ')]);
+    if (device.hardware?.length) fields.push(...device.hardware);
+    if (!hardwareCounts.length && !device.hardware?.length) fields.push(['Hardware overview', 'Not recorded']);
   }
   if (component) {
     if (part.detail) fields.push(['Details', part.detail]);
@@ -632,7 +659,7 @@ function renderTray() {
   if (footer.childElementCount) tray.append(footer);
 }
 
-function renderStorageOverview(drives) {
+function storageCapacity(drives) {
   const capacity = { used: 0, unused: 0, undetected: 0 };
   for (const drive of drives) {
     const reading = drive.reading;
@@ -646,6 +673,11 @@ function renderStorageOverview(drives) {
     if (reading.measured_status !== 'partial') capacity.unused += total - used;
     else capacity.undetected += total - used;
   }
+  return capacity;
+}
+
+function renderStorageOverview(drives) {
+  const capacity = storageCapacity(drives);
   const total = capacity.used + capacity.unused + capacity.undetected;
   byId('storage-total').textContent = formatCapacity(total);
   byId('storage-overview-bar').toggleAttribute('data-empty', !total);
@@ -680,11 +712,6 @@ async function request(path, method = 'GET', fields) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error || 'The dashboard could not reach the inventory.');
   return data;
-}
-
-function selectFirst() {
-  selection = devices.length ? { device: devices[0].id } : null;
-  if (selection) openDevices.add(selection.device);
 }
 
 function openDialog(dialog, trigger) {
@@ -824,7 +851,7 @@ formAction(confirmForm, 'confirm-error', async () => {
     selection = { device: device.id };
   } else {
     openDevices.delete(device.id);
-    selectFirst();
+    selection = null;
   }
   render();
   feedback(part?.kind === 'monitor' ? 'Monitor deleted.' : part ? 'Drive deleted.' : 'Device deleted.');
@@ -851,7 +878,6 @@ for (const dialog of [editor, confirmDialog, moveDialog]) {
 addDevice.addEventListener('click', (event) => openEditor(event.currentTarget));
 request('/api/inventory').then((result) => {
   devices = result.devices;
-  selectFirst();
   render();
   addDevice.disabled = false;
 }).catch((error) => {
