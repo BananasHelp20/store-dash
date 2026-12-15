@@ -576,18 +576,24 @@ function renderTray() {
       ? [['Drives', String(device.parts.length)]]
       : [['Model', device.model], ['Drives', String(device.parts.length)]];
   if (!part && !device.is_tray) {
-    const hardwareCounts = [
-      ['cpu', 'processor', 'processors'],
-      ['ram', 'RAM module', 'RAM modules'],
-      ['gpu', 'graphics card', 'graphics cards'],
-      ['monitor', 'monitor', 'monitors'],
-    ].flatMap(([kind, singular, plural]) => {
-      const count = partsOf(device, kind).length;
-      return count ? [count + ' ' + (count === 1 ? singular : plural)] : [];
-    });
-    if (hardwareCounts.length) fields.push(['Hardware overview', hardwareCounts.join(' · ')]);
-    if (device.hardware?.length) fields.push(...device.hardware);
-    if (!hardwareCounts.length && !device.hardware?.length) fields.push(['Hardware overview', 'Not recorded']);
+    const hardware = [...(device.hardware ?? [])];
+    for (const [kind, label] of [['cpu', 'Processor'], ['ram', 'Memory modules'], ['gpu', 'Graphics'], ['monitor', 'Monitors']]) {
+      if (hardware.some(([name]) => name === label || (kind === 'ram' && name === 'Memory module'))) continue;
+      const entries = new Map();
+      for (const item of partsOf(device, kind)) {
+        if (item.present === 0) continue;
+        const detail = kind === 'ram' && item.detail
+          ? item.detail.split(', ').filter((value) => !item.name.endsWith(value)).join(', ')
+          : item.detail;
+        const spec = [item.name, kind === 'ram' && item.model !== item.name ? item.model : '', detail]
+          .filter(Boolean).join(' · ');
+        entries.set(spec, (entries.get(spec) ?? 0) + 1);
+      }
+      if (entries.size) {
+        hardware.push([label, [...entries].map(([spec, count]) => count > 1 ? count + ' × ' + spec : spec).join(' / ')]);
+      }
+    }
+    fields.push(...(hardware.length ? hardware : [['Hardware overview', 'Not recorded']]));
   }
   if (component) {
     if (part.detail) fields.push(['Details', part.detail]);
