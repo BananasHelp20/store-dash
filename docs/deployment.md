@@ -68,7 +68,7 @@ The production layout uses a Debian container for Store Dash and Nginx, a Proxmo
    install -m 0644 deploy/europa/99-willi-storage-hotplug.rules /etc/udev/rules.d/
    ```
 
-4. Edit the reporter config with the token and Dashboard container ID. The loopback URL is reached inside the container's network namespace. The token must correspond to Europa's Dashboard device.
+4. Edit the reporter config with the token and Dashboard container ID. The loopback URL is reached inside the container's network namespace. The token must correspond to Europa's Dashboard device. If the Dashboard container ID changes, update the reporter config and restart the reporter to confirm it can still submit a scan.
 5. Run `systemctl daemon-reload`, `udevadm control --reload-rules`, and `systemctl enable --now willi-storage-report.timer willi-storage-hotplug.path`. Run `systemctl start willi-storage-report.service` for the first scan. Inspect `journalctl -u willi-storage-report.service -n 25`. Scans run at boot, every 15 minutes, on device changes, and after the Dashboard backup service exits.
 
 ### Register a Raspberry Pi

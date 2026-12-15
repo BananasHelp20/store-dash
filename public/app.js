@@ -278,6 +278,11 @@ function formatReading(reading) {
   return used + ' / ' + capacity + ' ' + unit + ' used';
 }
 
+function lastDriveCheck(reading) {
+  const timestamp = reading?.status === 'missing' ? reading.detected_at : reading?.checked_at;
+  return timestamp ? new Date(timestamp).toLocaleString() : '';
+}
+
 function showReading(node, part, showAmount = false) {
   const { reading } = part;
   node.replaceChildren();
@@ -298,7 +303,8 @@ function showReading(node, part, showAmount = false) {
   }
   if (status) node.append(element('span', status, 'drive-reading-status'));
 
-  const checked = 'Checked ' + new Date(reading.checked_at).toLocaleString();
+  const lastChecked = lastDriveCheck(reading);
+  const checked = lastChecked ? 'Checked ' + lastChecked : '';
   if (!measured) {
     node.title = checked;
     return;
@@ -336,9 +342,9 @@ function updateReadings({ devices: scanned }) {
       if (selection?.part === part.id && byId('selected-reading')) {
         showReading(byId('selected-reading'), part, true);
         byId('selected-reading').parentElement.hidden = !part.reading;
-        byId('selected-checked').parentElement.hidden = !part.reading;
-        byId('selected-checked').textContent = part.reading
-          ? new Date(part.reading.checked_at).toLocaleString() : '';
+        const checked = byId('selected-checked');
+        checked.textContent = lastDriveCheck(part.reading);
+        checked.parentElement.hidden = !checked.textContent;
       }
     }
   }
@@ -629,8 +635,8 @@ function renderTray() {
     showReading(value, part, true);
     usage.append(element('dt', 'Storage usage'), value);
     const checked = element('div');
-    checked.hidden = !part.reading;
-    const time = element('dd', part.reading ? new Date(part.reading.checked_at).toLocaleString() : '');
+    const time = element('dd', lastDriveCheck(part.reading));
+    checked.hidden = !time.textContent;
     time.id = 'selected-checked';
     checked.append(element('dt', 'Last checked'), time);
     info.append(usage, checked);
