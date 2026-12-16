@@ -52,18 +52,28 @@ def metadata_usage(node):
     return None
 
 
+def power_on_hours(smart):
+    hours = smart.get("power_on_time", {}).get("hours")
+    if hours is None:
+        hours = smart.get("nvme_smart_health_information_log", {}).get("power_on_hours")
+    return hours if type(hours) is int and 0 <= hours < 2**63 else None
+
+
 def smart_details(disk):
     args = ["smartctl", "--json", "-i", "-H", "-A"]
     modes = (["-d", "sat"], []) if disk.get("tran") == "usb" else ([],)
+    fallback = {}
     for mode in modes:
         try:
             result = subprocess.run(args + mode + [disk["path"]], capture_output=True, timeout=6)
             info = json.loads(result.stdout)
-            if info.get("serial_number") or info.get("smart_status"):
+            if power_on_hours(info) is not None:
                 return info
+            if not fallback and (info.get("serial_number") or info.get("smart_status")):
+                fallback = info
         except (ValueError, OSError, subprocess.SubprocessError):
             continue
-    return {}
+    return fallback
 
 
 def useful_serial(value):
@@ -88,7 +98,7 @@ def sd_card_attribute(disk, attribute):
 def disk_identity(disk, known):
     raw = useful_serial(disk.get("serial"))
     if raw in known:
-        return raw, {}
+        return raw, {} if sd_card_attribute(disk, "type") == "SD" else smart_details(disk)
     cid = useful_serial(sd_card_attribute(disk, "cid"))
     if re.fullmatch(r"[0-9A-F]{32}", cid):
         return "SD " + cid, {}
@@ -384,7 +394,11 @@ def main():
             continue
         if len(matches) == 1:
             if serial not in measurements:
-                measurements[serial] = usage(matches[0][0], pvs, lvs, filesystems)
+                disk, smart = matches[0]
+                measurements[serial] = usage(disk, pvs, lvs, filesystems)
+                hours = power_on_hours(smart)
+                if hours is not None:
+                    measurements[serial]["power_on_hours"] = hours
             result = measurements[serial]
         else:
             result = {"status": "unreadable" if matches else "missing"}
@@ -396,7 +410,11 @@ def main():
                 continue
             disk, smart = matches[0]
             if (number(disk["size"]) or 0) >= 1_000_000:
-                record = describe_new(disk, serial, smart, usage(disk, pvs, lvs, filesystems))
+                reading = usage(disk, pvs, lvs, filesystems)
+                hours = power_on_hours(smart)
+                if hours is not None:
+                    reading["power_on_hours"] = hours
+                record = describe_new(disk, serial, smart, reading)
                 if config.get("storage_os") and sd_card_attribute(disk, "type") == "SD":
                     record["operating_system"] = config["storage_os"]
                 discovered.append(record)

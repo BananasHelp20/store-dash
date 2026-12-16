@@ -93,6 +93,14 @@ try {
                 continue
             }
             $disk = $matches[0]
+            try {
+                $counter = Get-StorageReliabilityCounter -Disk $disk -ErrorAction Stop
+                if ($null -ne $counter.PowerOnHours) {
+                    $reading.power_on_hours = [long]$counter.PowerOnHours
+                }
+            } catch {
+                # Some drivers and USB bridges do not expose SMART counters to this account.
+            }
             $used = 0L
             $readable = 0
             $incomplete = $false

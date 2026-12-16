@@ -283,6 +283,10 @@ function lastDriveCheck(reading) {
   return timestamp ? new Date(timestamp).toLocaleString() : '';
 }
 
+function formatPowerOnHours(reading) {
+  return reading?.power_on_hours == null ? 'Not available' : reading.power_on_hours.toLocaleString() + ' h';
+}
+
 function showReading(node, part, showAmount = false) {
   const { reading } = part;
   node.replaceChildren();
@@ -345,6 +349,7 @@ function updateReadings({ devices: scanned }) {
         const checked = byId('selected-checked');
         checked.textContent = lastDriveCheck(part.reading);
         checked.parentElement.hidden = !checked.textContent;
+        byId('selected-power-on-hours').textContent = formatPowerOnHours(part.reading);
       }
     }
   }
@@ -628,6 +633,10 @@ function renderTray() {
     info.append(row);
   }
   if (isDrive) {
+    const hours = element('div');
+    const counter = element('dd', formatPowerOnHours(part.reading));
+    counter.id = 'selected-power-on-hours';
+    hours.append(element('dt', 'Power-on hours'), counter);
     const usage = element('div');
     usage.hidden = !part.reading;
     const value = element('dd');
@@ -639,7 +648,7 @@ function renderTray() {
     checked.hidden = !time.textContent;
     time.id = 'selected-checked';
     checked.append(element('dt', 'Last checked'), time);
-    info.append(usage, checked);
+    info.append(hours, usage, checked);
   }
   const footer = element('div', undefined, 'details-actions');
   const controls = element('div', undefined, 'details-action-grid');

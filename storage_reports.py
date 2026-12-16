@@ -31,7 +31,8 @@ def initialize(db):
             measured_at TEXT,
             reporter_device_id INTEGER,
             detected_at TEXT,
-            measured_status TEXT
+            measured_status TEXT,
+            power_on_hours INTEGER
         )
     """)
     reporter_columns = {row["name"] for row in db.execute("PRAGMA table_info(storage_reporters)")}
@@ -40,6 +41,8 @@ def initialize(db):
     if "discover_local" not in reporter_columns:
         db.execute("ALTER TABLE storage_reporters ADD COLUMN discover_local INTEGER NOT NULL DEFAULT 0")
     columns = {row["name"] for row in db.execute("PRAGMA table_info(storage_readings)")}
+    if "power_on_hours" not in columns:
+        db.execute("ALTER TABLE storage_readings ADD COLUMN power_on_hours INTEGER")
     if "measured_at" not in columns:
         db.execute("ALTER TABLE storage_readings ADD COLUMN measured_at TEXT")
         db.execute("UPDATE storage_readings SET measured_at=checked_at WHERE used_bytes IS NOT NULL")
@@ -124,6 +127,7 @@ def save_report(db, scope, payload, add_drive=None):
     for row in rows:
         part_id, serial, status, used, capacity = (row.get(key) for key in
             ("id", "serial", "status", "used_bytes", "capacity_bytes"))
+        hours = row.get("power_on_hours")
         current = expected.get(part_id) if type(part_id) is int else None
         if current is None or current["serial"] != serial or part_id in seen:
             raise ReportError(409, "Device inventory changed. Fetch its drives again.")
@@ -134,6 +138,8 @@ def save_report(db, scope, payload, add_drive=None):
                 raise ReportError(422, "Invalid drive capacity or usage.")
         elif used is not None or capacity is not None:
             raise ReportError(422, "Unreadable or missing drives cannot report usage.")
+        if hours is not None and (status == "missing" or type(hours) is not int or not 0 <= hours < 2**63):
+            raise ReportError(422, "Invalid drive power-on hours.")
         seen.add(part_id)
         other_reporter_present = current["reporter_device_id"] not in (None, source) and current["status"] != "missing"
         if status == "missing" and (other_reporter_present or
@@ -143,15 +149,17 @@ def save_report(db, scope, payload, add_drive=None):
         detected_at = checked_at if status != "missing" else None
         measured_status = status if used is not None else None
         readings.append((part_id, serial, status, used, capacity, checked_at, measured_at, source,
-                         detected_at, measured_status, part_id))
+                         detected_at, measured_status, hours, part_id))
     if not required <= seen:
         raise ReportError(409, "Device inventory changed. Fetch its drives again.")
     db.executemany("""
         INSERT INTO storage_readings (device_id, part_id, serial, status, used_bytes, capacity_bytes, checked_at, measured_at, reporter_device_id,
-                                      detected_at, measured_status)
-        SELECT device_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM parts WHERE id = ?
+                                      detected_at, measured_status, power_on_hours)
+        SELECT device_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM parts WHERE id = ?
         ON CONFLICT(part_id) DO UPDATE SET device_id=excluded.device_id, serial=excluded.serial, status=excluded.status,
             checked_at=excluded.checked_at, reporter_device_id=excluded.reporter_device_id,
+            power_on_hours=COALESCE(excluded.power_on_hours,
+                CASE WHEN excluded.serial=storage_readings.serial THEN storage_readings.power_on_hours END),
             used_bytes=COALESCE(excluded.used_bytes,
                 CASE WHEN excluded.serial=storage_readings.serial AND excluded.device_id=storage_readings.device_id
                      THEN storage_readings.used_bytes END),
@@ -172,5 +180,6 @@ def save_report(db, scope, payload, add_drive=None):
 
 
 def inventory_readings(db):
-    return {r["part_id"]: {k: r[k] for k in ("status", "used_bytes", "capacity_bytes", "checked_at", "measured_at", "detected_at", "measured_status")}
+    return {r["part_id"]: {k: r[k] for k in ("status", "used_bytes", "capacity_bytes", "checked_at", "measured_at",
+                                            "detected_at", "measured_status", "power_on_hours")}
             for r in db.execute("SELECT r.* FROM storage_readings r JOIN parts p ON p.id=r.part_id AND p.serial=r.serial AND p.device_id=r.device_id")}
